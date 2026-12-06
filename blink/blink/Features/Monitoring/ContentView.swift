@@ -5,6 +5,9 @@ struct ContentView: View {
     #if os(macOS)
     @ObservedObject var measurement: MeasurementController
     @ObservedObject var meerkatOverlay: MeerkatOverlayManager
+    #if DEBUG
+    @State private var showsMeerkatAudit = false
+    #endif
 
     var body: some View {
         VStack(spacing: 16) {
@@ -99,6 +102,9 @@ struct ContentView: View {
                     }
                     Button("閉じる", action: meerkatOverlay.dismiss)
                         .disabled(!meerkatOverlay.isShowing)
+                    Button("全色を確認") {
+                        showsMeerkatAudit = true
+                    }
                 }
                 Text("右下から全身がせり上がります。キャラクターをクリックすると休憩を開始します。")
                     .font(.caption)
@@ -112,6 +118,11 @@ struct ContentView: View {
         .onAppear {
             meerkatOverlay.onBreakStarted = { measurement.takeBreak() }
         }
+        #if DEBUG
+        .sheet(isPresented: $showsMeerkatAudit) {
+            MeerkatAssetAuditView()
+        }
+        #endif
     }
     #else
     var body: some View {
