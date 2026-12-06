@@ -1,0 +1,197 @@
+// Macの計測、休憩、保存を管理する。画面を閉じてもアプリが動いている間は計測を続ける。
+#if os(macOS)
+import AVFoundation
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class MeasurementController {
+    private(set) var capture: CameraCapture?
+    private(set) var eyeDetection: MediaPipeBlinkResult?
+    private(set) var frameCount = 0
+    private(set) var blinkCount = 0
+    private(set) var latestRecord: MeasurementSession?
+    private(set) var storageError: String?
+    private(set) var status = "停止中"
+    private(set) var isChanging = false
+
+    private var session: MeasurementSession?
+    private var runID: UUID?
+    private var runBlinkCount = 0
+    private var isTracking = false
+    private var workStartedAt: ContinuousClock.Instant?
+    private var previousWorkDuration: Duration = .zero
+    private var checkpoint: Task<Void, Never>?
+    private let store = MeasurementStore()
+
+    var hasSession: Bool { session != nil }
+    var isOnBreak: Bool { hasSession && workStartedAt == nil }
+    var workSeconds: Int {
+        let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
+        return Int(duration.components.seconds)
+    }
+
+    func loadLatest() async {
+        do {
+            let record = try await store.latest()
+            if latestRecord == nil { latestRecord = record }
+        } catch {
+            storageError = "記録を読み込めませんでした：\(error.localizedDescription)"
+        }
+    }
+
+    func start() {
+        guard !hasSession, !isChanging else { return }
+        blinkCount = 0
+        frameCount = 0
+        previousWorkDuration = .zero
+        startCapture()
+    }
+
+    func resume() {
+        guard isOnBreak, !isChanging else { return }
+        startCapture()
+    }
+
+    func takeBreak() {
+        guard let start = workStartedAt, !isChanging else { return }
+        previousWorkDuration = start.duration(to: .now)
+        workStartedAt = nil
+        session?.events.append(.init(occurredAt: .now, kind: .breakStarted))
+        finishCapture(endingSession: false)
+    }
+
+    func stop() {
+        guard hasSession, !isChanging else { return }
+        let now = Date()
+        if let workStartedAt {
+            previousWorkDuration = workStartedAt.duration(to: .now)
+        } else {
+            session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+        }
+        workStartedAt = nil
+        session?.endedAt = now
+        finishCapture(endingSession: true)
+    }
+
+    private func startCapture() {
+        isChanging = true
+        status = "カメラの許可を確認中"
+        Task {
+            defer { isChanging = false }
+            guard await AVCaptureDevice.requestAccess(for: .video) else {
+                status = "システム設定でカメラを許可してください"
+                return
+            }
+
+            // 再開時は新しい解析器を使い、休憩前後を1回の瞬きとして扱わない。
+            let detector = MediaPipeBlinkDetector()
+            let id = detector.id
+            let priorFrames = frameCount
+            let camera = CameraCapture(
+                onFrameCount: { [weak self] count in
+                    Task { @MainActor in
+                        guard self?.runID == id else { return }
+                        self?.frameCount = priorFrames + count
+                    }
+                },
+                onFrame: { [weak self] frame in
+                    let receivedAt = Date()
+                    detector.submit(frame) { [weak self] result in
+                        Task { @MainActor in
+                            guard self?.runID == id else { return }
+                            self?.recordResult(result, at: receivedAt)
+                        }
+                    }
+                }
+            )
+            status = "カメラを起動中"
+            guard await camera.start() else {
+                status = "カメラを開始できませんでした"
+                return
+            }
+
+            let now = Date()
+            if hasSession {
+                session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+            } else {
+                session = MeasurementSession(id: id, startedAt: now, timeZoneID: TimeZone.current.identifier)
+            }
+            runBlinkCount = 0
+            isTracking = false
+            eyeDetection = nil
+            runID = id
+            capture = camera
+            workStartedAt = .now
+            status = "計測中"
+            startCheckpointing()
+        }
+    }
+
+    private func finishCapture(endingSession: Bool) {
+        isChanging = true
+        status = endingSession ? "保存中" : "休憩中"
+        let camera = capture
+        let pendingCheckpoint = checkpoint
+        let record = session
+        capture = nil
+        runID = nil
+        eyeDetection = nil
+        checkpoint = nil
+        pendingCheckpoint?.cancel()
+
+        Task {
+            await camera?.stop()
+            // 保存中の途中記録が、休憩または終了を含む記録を上書きしないようにする。
+            await pendingCheckpoint?.value
+            if let record, await save(record) { latestRecord = record }
+            if endingSession {
+                session = nil
+                status = "停止中"
+            }
+            isChanging = false
+        }
+    }
+
+    private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {
+        eyeDetection = result
+        let tracking = result?.contours.count == 2
+        if tracking != isTracking {
+            session?.events.append(.init(occurredAt: time, kind: tracking ? .trackingRestored : .trackingLost))
+            isTracking = tracking
+        }
+
+        if let count = result?.count, count > runBlinkCount {
+            blinkCount += count - runBlinkCount
+            runBlinkCount = count
+            // 応答が欠けた場合、時刻が特定できる最新の瞬きだけを記録する。
+            session?.events.append(.init(occurredAt: time, kind: .blink))
+        }
+    }
+
+    private func startCheckpointing() {
+        checkpoint = Task { [weak self] in
+            while !Task.isCancelled, let record = self?.session {
+                _ = await self?.save(record)
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func save(_ record: MeasurementSession) async -> Bool {
+        do {
+            try await store.save(record)
+            storageError = nil
+            return true
+        } catch {
+            storageError = "記録を保存できませんでした：\(error.localizedDescription)"
+            return false
+        }
+    }
+}
+#endif
