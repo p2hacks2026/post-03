@@ -155,7 +155,7 @@ struct OnboardingFlowView: View {
             buttonTitle: "会いにいく",
             action: { transition(to: .blink) }
         ) {
-            LivingMeerkatView(pose: .gentle, entrance: true)
+            PeekingMeerkatView()
         }
     }
 
@@ -168,7 +168,11 @@ struct OnboardingFlowView: View {
             secondaryTitle: cameraState == .notRequested ? "あとで試す" : nil,
             secondaryAction: { transition(to: .personality) }
         ) {
-            LivingMeerkatView(pose: cameraState == .allowed ? .resting : .gentle, emphasizesBlink: true)
+            LivingMeerkatView(
+                pose: cameraState == .allowed ? .resting : .gentle,
+                mood: .curious,
+                emphasizesBlink: true
+            )
                 .overlay(alignment: .topTrailing) {
                     if cameraState == .allowed {
                         Image(systemName: "checkmark.circle.fill")
@@ -262,7 +266,7 @@ struct OnboardingFlowView: View {
             buttonTitle: "見守りを始める",
             action: onComplete
         ) {
-            LivingMeerkatView(pose: .gentle, celebrates: true)
+            LivingMeerkatView(pose: .gentle, mood: .happy, emphasizesBlink: true, celebrates: true)
         }
     }
 
@@ -434,8 +438,15 @@ private struct SplashMeerkatView: View {
     }
 }
 
+private enum OnboardingMeerkatMood {
+    case calm
+    case curious
+    case happy
+}
+
 private struct LivingMeerkatView: View {
     let pose: MeerkatPose
+    var mood: OnboardingMeerkatMood = .calm
     var entrance = false
     var emphasizesBlink = false
     var celebrates = false
@@ -446,8 +457,10 @@ private struct LivingMeerkatView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 12.0 : 1.0 / 60.0)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
-            let blinkCycle = time.truncatingRemainder(dividingBy: emphasizesBlink ? 2.7 : 4.6)
-            let blinking = blinkCycle > 2.48 && blinkCycle < 2.66
+            let blinkDuration = mood == .happy ? 2.25 : (emphasizesBlink ? 2.7 : 4.6)
+            let blinkCycle = time.truncatingRemainder(dividingBy: blinkDuration)
+            let blinkStart = mood == .happy ? 1.82 : blinkDuration - 0.22
+            let blinking = blinkCycle > blinkStart && blinkCycle < blinkDuration - 0.03
             let breath = reduceMotion ? 0 : sin(time * 2.05)
             let secondary = reduceMotion ? 0 : sin(time * 1.23 + 0.8)
 
@@ -457,6 +470,7 @@ private struct LivingMeerkatView: View {
                 breath: breath,
                 secondaryMotion: secondary,
                 celebrates: celebrates,
+                mood: mood,
                 reduceMotion: reduceMotion
             )
             .scaleEffect(
@@ -468,6 +482,14 @@ private struct LivingMeerkatView: View {
                 x: celebrates ? secondary * 3 : secondary * 0.7,
                 y: breath * 1.8
             )
+            .overlay(alignment: .topTrailing) {
+                if mood == .curious {
+                    Text("?")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(iPhoneTheme.accentPurple.opacity(0.66))
+                        .offset(x: 8, y: 22 + secondary * 3)
+                }
+            }
         }
         .frame(width: 250, height: 325)
         .offset(y: entrance && !entered ? 190 : 0)
@@ -493,6 +515,7 @@ private struct OnboardingMeerkatRig: View {
     let breath: Double
     let secondaryMotion: Double
     let celebrates: Bool
+    let mood: OnboardingMeerkatMood
     let reduceMotion: Bool
 
     private let canvas = CGSize(width: 500, height: 650)
@@ -523,7 +546,8 @@ private struct OnboardingMeerkatRig: View {
     private func rig(crouched: Bool) -> some View {
         let geometry = crouched ? PartGeometry.crouched : PartGeometry.all
         let tailAngle = reduceMotion ? 0 : secondaryMotion * (celebrates ? 10 : 5.5)
-        let headAngle = reduceMotion ? 0 : secondaryMotion * (celebrates ? 3.2 : 1.35)
+        let moodTilt = mood == .curious ? -6.5 : 0
+        let headAngle = reduceMotion ? moodTilt : moodTilt + secondaryMotion * (celebrates ? 3.2 : 1.35)
         let headLag = reduceMotion ? 0 : sin(secondaryMotion * .pi / 2) * 2.2
 
         return ZStack(alignment: .topLeading) {
@@ -544,9 +568,9 @@ private struct OnboardingMeerkatRig: View {
                 .offset(x: headLag, y: -breath * 1.4)
 
             part(.armL, geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(celebrates ? -secondaryMotion * 4 : 0), anchor: pivot(for: .armL, in: geometry))
+                .rotationEffect(.degrees(mood == .happy ? -8 - secondaryMotion * 5 : (celebrates ? -secondaryMotion * 4 : 0)), anchor: pivot(for: .armL, in: geometry))
             part(.armR, geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(celebrates ? secondaryMotion * 7 : 0), anchor: pivot(for: .armR, in: geometry))
+                .rotationEffect(.degrees(mood == .happy ? 8 + secondaryMotion * 7 : (celebrates ? secondaryMotion * 7 : 0)), anchor: pivot(for: .armR, in: geometry))
 
             if !crouched && pose == .sign { sign }
             if !crouched && pose == .angry {
@@ -638,6 +662,71 @@ private struct OnboardingMeerkatRig: View {
         case .angry: "今すぐ休憩してほしいミーアキャット"
         case .resting: "休憩中のミーアキャット"
         }
+    }
+}
+
+private struct PeekingMeerkatView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 12.0 : 1.0 / 60.0)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let sway = reduceMotion ? 0 : sin(time * 1.65)
+            let breath = reduceMotion ? 0 : sin(time * 2.1)
+
+            ZStack(alignment: .leading) {
+                OnboardingMeerkatRig(
+                    pose: .gentle,
+                    blinking: time.truncatingRemainder(dividingBy: 3.4) > 3.18,
+                    breath: breath,
+                    secondaryMotion: sway,
+                    celebrates: false,
+                    mood: .curious,
+                    reduceMotion: reduceMotion
+                )
+                .frame(width: 250, height: 325)
+                .frame(width: 250, height: 205, alignment: .top)
+                .clipped()
+                .rotationEffect(.degrees(-10 + sway * 1.8), anchor: .bottomLeading)
+                .offset(x: appeared ? 34 + sway * 2 : -145, y: 28)
+
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(red: 0.89, green: 0.87, blue: 0.95).opacity(0.96))
+                    .frame(width: 22, height: 218)
+                    .shadow(color: iPhoneTheme.accentPurple.opacity(0.12), radius: 10, x: 5)
+                    .offset(x: 38)
+
+                AttentionRays()
+                    .frame(width: 44, height: 48)
+                    .offset(x: 224, y: -30 + sway * 2)
+                    .opacity(appeared ? 1 : 0)
+            }
+        }
+        .frame(width: 310, height: 270)
+        .clipped()
+        .task {
+            if reduceMotion {
+                appeared = true
+            } else {
+                withAnimation(.spring(response: 0.9, dampingFraction: 0.7, blendDuration: 0.2)) {
+                    appeared = true
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("画面の端からのぞくミーアキャット")
+    }
+}
+
+private struct AttentionRays: View {
+    var body: some View {
+        ZStack {
+            Capsule().frame(width: 7, height: 19).offset(y: -13)
+            Capsule().frame(width: 7, height: 17).rotationEffect(.degrees(56)).offset(x: 14, y: 1)
+            Capsule().frame(width: 7, height: 15).rotationEffect(.degrees(82)).offset(x: 16, y: 15)
+        }
+        .foregroundStyle(iPhoneTheme.accentPink)
     }
 }
 
