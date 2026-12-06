@@ -136,7 +136,9 @@ struct BlinkDetailView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
+        #endif
     }
 
     // MARK: - 期間切替セグメント

@@ -1,19 +1,9 @@
-// Macの計測画面。カメラ操作とMediaPipeの検出・集計結果を表示する。
-
+// Macの仮画面。アプリが保持する計測処理を呼び、現在の状態と保存結果を表示する。
 import SwiftUI
-#if os(macOS)
-import AVFoundation
-#endif
 
 struct ContentView: View {
     #if os(macOS)
-    @State private var capture: CameraCapture?
-    @State private var frameCount = 0
-    @State private var eyeDetection: MediaPipeBlinkResult?
-    @State private var measurementID: UUID?
-    @State private var detector = ProximityDetector()
-    @State private var status = "停止中"
-    @State private var isChanging = false
+    let measurement: MeasurementController
 
     var body: some View {
         VStack(spacing: 16) {
@@ -21,36 +11,41 @@ struct ContentView: View {
                 .font(.title2)
             ZStack {
                 Color.black
-                if let capture, status == "計測中" {
-                    CameraPreview(capture: capture, eyeContours: eyeDetection?.contours ?? [])
+                if let capture = measurement.capture {
+                    CameraPreview(capture: capture, eyeContours: measurement.eyeDetection?.contours ?? [])
                 } else {
-                    Text("開始するとカメラ映像が表示されます")
+                    Text(measurement.isOnBreak ? "休憩中はカメラを停止しています" : "開始するとカメラ映像が表示されます")
                         .foregroundStyle(.white)
                 }
             }
             .aspectRatio(4.0 / 3.0, contentMode: .fit)
             .frame(maxWidth: 640)
             .clipShape(.rect(cornerRadius: 12))
-            Text(status)
-            if status == "計測中" {
-                if let eyeDetection {
-                    Text(eyeDetection.hasFace ? "顔：検出" : "顔：未検出")
-                    Text("目の検出：\(eyeDetection.contours.count) / 2")
-                    Text("瞬き：\(eyeDetection.count) 回")
-                    if let interval = eyeDetection.interval {
+
+            Text(measurement.status)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let seconds = measurement.workSeconds
+                Text("連続作業：\(seconds / 60)分 \(seconds % 60)秒")
+                    .monospacedDigit()
+            }
+            if measurement.capture != nil {
+                if let result = measurement.eyeDetection {
+                    Text(result.contours.count == 2 ? "目の検出：2 / 2" : "未計測：両目の検出を待っています")
+                    if let interval = result.interval {
                         Text("直近の間隔：\(interval.formatted(.number.precision(.fractionLength(2)))) 秒")
                     }
                 } else {
-                    Text("MediaPipeの結果を待っています。ローカル計測サービスを起動してください。")
+                    Text("未計測：MediaPipeの結果を待っています")
                 }
             }
-            Text("受信フレーム数：\(frameCount)")
+            Text("瞬き：\(measurement.blinkCount) 回")
+            Text("受信フレーム数：\(measurement.frameCount)")
                 .monospacedDigit()
-            if capture != nil {
-                switch detector.state {
+            if measurement.capture != nil {
+                switch measurement.proximity.state {
                 case .calibrating:
                     ProgressView("普段の姿勢で画面を見てください",
-                                 value: detector.calibrationProgress)
+                                 value: measurement.proximity.calibrationProgress)
                 case .normal:
                     Text("普段の位置")
                 case .near:
@@ -58,80 +53,34 @@ struct ContentView: View {
                         .font(.title)
                         .foregroundStyle(.red)
                 }
-                Text(detector.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
+                Text(measurement.proximity.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
                     .monospacedDigit()
-                Button("基準を記録し直す") {
-                    detector = ProximityDetector()
-                }
+                Button("基準を記録し直す", action: measurement.recalibrateProximity)
+            }
+            if let latest = measurement.latestRecord {
+                let count = latest.events.count(where: { $0.kind == .blink })
+                Text("直近の保存記録：\(latest.startedAt.formatted(date: .abbreviated, time: .shortened))、瞬き \(count) 回")
+            }
+            if let error = measurement.storageError {
+                Text(error).foregroundStyle(.red)
             }
             HStack {
-                Button("開始", action: start)
-                    .disabled(capture != nil || isChanging)
-                Button("停止", action: stop)
-                    .disabled(capture == nil || isChanging)
+                Button("開始", action: measurement.start)
+                    .disabled(measurement.hasSession || measurement.isChanging)
+                if measurement.isOnBreak {
+                    Button("再開", action: measurement.resume)
+                        .disabled(measurement.isChanging)
+                } else {
+                    Button("休憩", action: measurement.takeBreak)
+                        .disabled(!measurement.hasSession || measurement.isChanging)
+                }
+                Button("停止", action: measurement.stop)
+                    .disabled(!measurement.hasSession || measurement.isChanging)
             }
         }
         .padding(24)
         .frame(minWidth: 340, minHeight: 180)
-        .onDisappear(perform: stop)
-    }
-
-    private func start() {
-        isChanging = true
-        status = "カメラの許可を確認中"
-        Task {
-            defer { isChanging = false }
-            guard await AVCaptureDevice.requestAccess(for: .video) else {
-                status = "システム設定でカメラを許可してください"
-                return
-            }
-
-            frameCount = 0
-            eyeDetection = nil
-            detector = ProximityDetector()
-            let eyeDetector = MediaPipeBlinkDetector()
-            measurementID = eyeDetector.id
-            let camera = CameraCapture(
-                onFrameCount: { count in
-                    Task { @MainActor in frameCount = count }
-                },
-                onFrame: { frame in
-                    eyeDetector.submit(frame) { result in
-                        Task { @MainActor in
-                            guard measurementID == eyeDetector.id else { return }
-                            eyeDetection = result
-                        }
-                    }
-                },
-                onFaceWidth: { faceWidth, time in
-                    Task { @MainActor in
-                        guard measurementID == eyeDetector.id else { return }
-                        detector.update(faceWidth: faceWidth, at: time)
-                    }
-                }
-            )
-            capture = camera
-            status = "カメラを起動中"
-            let started = await camera.start()
-            guard capture === camera else { return }
-            status = started ? "計測中" : "カメラを開始できませんでした"
-            if !started {
-                capture = nil
-                measurementID = nil
-            }
-        }
-    }
-
-    private func stop() {
-        guard let camera = capture else { return }
-        capture = nil
-        measurementID = nil
-        isChanging = true
-        Task {
-            await camera.stop()
-            status = "停止中"
-            isChanging = false
-        }
+        .task { await measurement.loadLatest() }
     }
     #else
     var body: some View {
@@ -142,6 +91,9 @@ struct ContentView: View {
 }
 
 #Preview {
+    #if os(macOS)
+    ContentView(measurement: MeasurementController())
+    #else
     ContentView()
+    #endif
 }
-

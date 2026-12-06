@@ -3,10 +3,16 @@
 import SwiftUI
 
 @main struct MyApp: App {
+    #if os(macOS)
+    @State private var measurement = MeasurementController()
+    #endif
+
     var body: some Scene {
         WindowGroup {
             #if os(iOS)
             iPhoneRootView()
+            #elseif os(macOS)
+            ContentView(measurement: measurement)
             #else
             ContentView()
             #endif

@@ -98,7 +98,9 @@ struct ReportView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
+        #endif
     }
 
     private func metricCard<ChartContent: View>(
