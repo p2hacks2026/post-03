@@ -560,9 +560,9 @@ private struct OnboardingMeerkatRig: View {
                 .offset(x: headLag, y: -breath * 1.4)
 
             part(.armL, geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(mood == .happy ? -8 - secondaryMotion * 5 : (celebrates ? -secondaryMotion * 4 : 0)), anchor: pivot(for: .armL, in: geometry))
+                .rotationEffect(.degrees(mood == .happy ? 9 + secondaryMotion * 4 : (celebrates ? -secondaryMotion * 4 : 0)), anchor: pivot(for: .armL, in: geometry))
             part(.armR, geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(mood == .happy ? 8 + secondaryMotion * 7 : (celebrates ? secondaryMotion * 7 : 0)), anchor: pivot(for: .armR, in: geometry))
+                .rotationEffect(.degrees(mood == .happy ? -9 - secondaryMotion * 4 : (celebrates ? secondaryMotion * 7 : 0)), anchor: pivot(for: .armR, in: geometry))
 
             if !crouched && pose == .sign { sign }
             if !crouched && pose == .angry {
