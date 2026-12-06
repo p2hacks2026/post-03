@@ -32,7 +32,10 @@ struct CompanionHomeView: View {
     }
 }
 
-#Preview {
-    CompanionHomeView()
+#if DEBUG
+private struct CompanionHomeView_Previews: PreviewProvider {
+    static var previews: some View { CompanionHomeView() }
 }
+#endif
+
 #endif

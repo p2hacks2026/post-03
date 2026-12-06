@@ -28,6 +28,9 @@ struct iPhoneRootView: View {
     }
 }
 
-#Preview {
-    iPhoneRootView()
+#if DEBUG
+private struct iPhoneRootView_Previews: PreviewProvider {
+    static var previews: some View { iPhoneRootView() }
 }
+#endif
+
