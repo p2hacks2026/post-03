@@ -7,7 +7,8 @@ import AppKit
 
 @main struct MyApp: App {
     #if os(macOS)
-    @State private var measurement = MeasurementController()
+    @StateObject private var measurement = MeasurementController()
+    @StateObject private var meerkatOverlay = MeerkatOverlayManager()
     #endif
 
     var body: some Scene {
@@ -15,7 +16,7 @@ import AppKit
             #if os(iOS)
             iPhoneRootView()
             #elseif os(macOS)
-            ContentView(measurement: measurement)
+            ContentView(measurement: measurement, meerkatOverlay: meerkatOverlay)
             #else
             ContentView()
             #endif

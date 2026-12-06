@@ -1,21 +1,20 @@
 // Macの計測、休憩、保存を管理する。画面を閉じてもアプリが動いている間は計測を続ける。
 #if os(macOS)
 import AVFoundation
+import Combine
 import Foundation
-import Observation
 
 @MainActor
-@Observable
-final class MeasurementController {
-    private(set) var capture: CameraCapture?
-    private(set) var eyeDetection: MediaPipeBlinkResult?
-    private(set) var proximity = ProximityDetector()
-    private(set) var frameCount = 0
-    private(set) var blinkCount = 0
-    private(set) var latestRecord: MeasurementSession?
-    private(set) var storageError: String?
-    private(set) var status = "停止中"
-    private(set) var isChanging = false
+final class MeasurementController: ObservableObject {
+    @Published private(set) var capture: CameraCapture?
+    @Published private(set) var eyeDetection: MediaPipeBlinkResult?
+    @Published private(set) var proximity = ProximityDetector()
+    @Published private(set) var frameCount = 0
+    @Published private(set) var blinkCount = 0
+    @Published private(set) var latestRecord: MeasurementSession?
+    @Published private(set) var storageError: String?
+    @Published private(set) var status = "停止中"
+    @Published private(set) var isChanging = false
 
     private var session: MeasurementSession?
     private var runID: UUID?

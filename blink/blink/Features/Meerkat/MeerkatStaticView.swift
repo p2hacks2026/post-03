@@ -1,0 +1,80 @@
+import SwiftUI
+
+struct MeerkatStaticView: View {
+    let color: MeerkatColor
+    let pose: MeerkatPose
+
+    private let canvas = CGSize(width: 500, height: 650)
+
+    var body: some View {
+        GeometryReader { proxy in
+            let scale = min(proxy.size.width / canvas.width, proxy.size.height / canvas.height)
+            ZStack(alignment: .topLeading) {
+                if pose == .sign || pose == .angry {
+                    rig(crouched: false)
+                    if pose == .sign { sign }
+                    if pose == .angry {
+                        Image("anger_mark", bundle: .main).resizable()
+                            .frame(width: 68, height: 68).position(x: 390, y: 76)
+                    }
+                } else {
+                    rig(crouched: true)
+                }
+            }
+            .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private func rig(crouched: Bool) -> some View {
+        let geometry = crouched ? PartGeometry.crouched : PartGeometry.all
+        return ZStack(alignment: .topLeading) {
+            image(.tail, geometry: geometry[.tail]!, crouched: crouched)
+            image(.body, geometry: geometry[.body]!, crouched: crouched)
+            image(.footL, geometry: geometry[.footL]!, crouched: crouched)
+            image(.footR, geometry: geometry[.footR]!, crouched: crouched)
+            image(.headBase, geometry: geometry[.headBase]!, crouched: crouched)
+            if pose == .resting {
+                image(.eyesBlink, geometry: geometry[.eyesBlink]!, crouched: false)
+                    .offset(y: crouched ? 167 : 0)
+            } else {
+                image(.eyesOpen, geometry: geometry[.eyesOpen]!, crouched: crouched)
+            }
+            image(.armL, geometry: geometry[.armL]!, crouched: crouched)
+            image(.armR, geometry: geometry[.armR]!, crouched: crouched)
+            if pose == .sign || pose == .angry {
+                Image(pose == .sign ? "brows_mild" : "brows_angry", bundle: .main)
+                    .resizable().frame(width: 252, height: 164).position(x: 250, y: 122)
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+    }
+
+    private func image(_ part: MeerkatPart, geometry: PartGeometry, crouched: Bool) -> some View {
+        let prefix = crouched ? "\(color.rawValue)_crouch_" : "\(color.rawValue)_"
+        return Image(prefix + part.rawValue, bundle: .main).resizable()
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .position(x: geometry.origin.x + geometry.size.width / 2, y: geometry.origin.y + geometry.size.height / 2)
+    }
+
+    private var sign: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 20).fill(.white)
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(red: 0.91, green: 0.38, blue: 0.55), lineWidth: 5))
+            Text("!").font(.system(size: 82, weight: .black, design: .rounded))
+                .foregroundStyle(Color(red: 0.91, green: 0.38, blue: 0.55))
+        }
+        .frame(width: 108, height: 109).position(x: 390, y: 140)
+    }
+
+    private var accessibilityLabel: String {
+        switch pose {
+        case .seated, .gentle: "休憩を提案するミーアキャット"
+        case .sign: "休憩を勧める看板を持ったミーアキャット"
+        case .angry: "今すぐ休憩してほしいミーアキャット"
+        case .resting: "休憩中のミーアキャット"
+        }
+    }
+}
