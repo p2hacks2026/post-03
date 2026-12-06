@@ -9,19 +9,22 @@
 import AVFoundation
 import Dispatch
 import Foundation
+import Vision // 画像解析用。カメラ映像から顔の位置と大きさを検出する
 
 nonisolated final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "me-yasume.camera")
     // Session configuration and frame counting run on the capture queue.
     private let session = AVCaptureSession()
     private let onFrameCount: @Sendable (Int) -> Void
+    private let onFaceWidth: @Sendable (Double?, TimeInterval) -> Void // 顔の幅と検出時刻を通知
     private var frameCount = 0
 
-    init(onFrameCount: @escaping @Sendable (Int) -> Void) {
+    init(onFrameCount: @escaping @Sendable (Int) -> Void,
+         onFaceWidth: @escaping @Sendable (Double?, TimeInterval) -> Void) {
         self.onFrameCount = onFrameCount
+        self.onFaceWidth = onFaceWidth // 追加
         super.init()
     }
-
     @MainActor
     func connectPreview(_ layer: AVCaptureVideoPreviewLayer) {
         layer.session = session
@@ -73,11 +76,24 @@ nonisolated final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleB
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
-        guard CMSampleBufferGetImageBuffer(sampleBuffer) != nil else { return }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         frameCount += 1
         if frameCount == 1 || frameCount.isMultiple(of: 10) {
             onFrameCount(frameCount)
         }
+
+        // 負荷を減らすため3フレームに1回だけ検出する
+        guard frameCount.isMultiple(of: 3) else { return }
+        let request = VNDetectFaceRectanglesRequest()
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up)
+        do {
+            try handler.perform([request])
+        } catch {
+            return
+        }
+        // 複数の顔があれば、一番大きいものを使う
+        let width = request.results?.map { Double($0.boundingBox.width) }.max()
+        onFaceWidth(width, ProcessInfo.processInfo.systemUptime)
     }
 }
 #endif

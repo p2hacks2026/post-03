@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var frameCount = 0
     @State private var status = "停止中"
     @State private var isChanging = false
+    @State private var detector = ProximityDetector()
 
     var body: some View {
         VStack(spacing: 16) {
@@ -28,7 +29,23 @@ struct ContentView: View {
             .clipShape(.rect(cornerRadius: 12))
             Text(status)
             Text("受信フレーム数：\(frameCount)")
-                .monospacedDigit()
+                .monospacedDigit()   // ここに戻す
+            if capture != nil {
+                switch detector.state {
+                case .calibrating:
+                    ProgressView("普段の姿勢で画面を見てください",
+                                 value: detector.calibrationProgress)
+                case .normal:
+                    Text("普段の位置")
+                case .near:
+                    Text("！近づいています")
+                        .font(.title)
+                        .foregroundStyle(.red)
+                }
+                Text(detector.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
+                    .monospacedDigit()
+                Button("基準を記録し直す") { detector = ProximityDetector() }
+            }
             HStack {
                 Button("開始", action: start)
                     .disabled(capture != nil || isChanging)
@@ -52,9 +69,18 @@ struct ContentView: View {
             }
 
             frameCount = 0
-            let camera = CameraCapture { count in
-                Task { @MainActor in frameCount = count }
-            }
+            detector = ProximityDetector()
+            let camera = CameraCapture(
+                onFrameCount: { count in
+                    Task { @MainActor in frameCount = count }
+                },
+                onFaceWidth: { width, time in
+                    Task { @MainActor in
+                        guard capture != nil else { return }
+                        detector.update(faceWidth: width, at: time)
+                    }
+                }
+            )
             capture = camera
             status = "カメラを起動中"
             let started = await camera.start()
