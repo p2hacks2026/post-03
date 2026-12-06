@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var store: iPhoneStore
     @Binding var selectedTab: iPhoneTab
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     var body: some View {
         ScrollView {
@@ -131,6 +132,19 @@ struct SettingsView: View {
                     .font(.caption2)
                     .foregroundStyle(iPhoneTheme.textSecondary)
                     .padding(.leading, 4)
+
+                #if DEBUG
+                Button {
+                    hasCompletedOnboarding = false
+                } label: {
+                    Label("オンボーディングを再表示", systemImage: "sparkles")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.bordered)
+                .tint(iPhoneTheme.accentPurple)
+                #endif
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
