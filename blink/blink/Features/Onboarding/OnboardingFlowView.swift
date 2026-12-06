@@ -482,14 +482,6 @@ private struct LivingMeerkatView: View {
                 x: celebrates ? secondary * 3 : secondary * 0.7,
                 y: breath * 1.8
             )
-            .overlay(alignment: .topTrailing) {
-                if mood == .curious {
-                    Text("?")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(iPhoneTheme.accentPurple.opacity(0.66))
-                        .offset(x: 8, y: 22 + secondary * 3)
-                }
-            }
         }
         .frame(width: 250, height: 325)
         .offset(y: entrance && !entered ? 190 : 0)
@@ -682,14 +674,14 @@ private struct PeekingMeerkatView: View {
                     breath: breath,
                     secondaryMotion: sway,
                     celebrates: false,
-                    mood: .curious,
+                    mood: .calm,
                     reduceMotion: reduceMotion
                 )
                 .frame(width: 250, height: 325)
                 .frame(width: 250, height: 205, alignment: .top)
                 .clipped()
-                .rotationEffect(.degrees(-10 + sway * 1.8), anchor: .bottomLeading)
-                .offset(x: appeared ? 34 + sway * 2 : -145, y: 28)
+                .rotationEffect(.degrees(10 - sway * 1.8), anchor: .bottomLeading)
+                .offset(x: appeared ? -20 + sway * 2 : -165, y: 28)
 
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color(red: 0.89, green: 0.87, blue: 0.95).opacity(0.96))
