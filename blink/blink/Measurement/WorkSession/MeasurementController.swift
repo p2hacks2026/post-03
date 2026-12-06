@@ -9,6 +9,7 @@ import Observation
 final class MeasurementController {
     private(set) var capture: CameraCapture?
     private(set) var eyeDetection: MediaPipeBlinkResult?
+    private(set) var proximity = ProximityDetector()
     private(set) var frameCount = 0
     private(set) var blinkCount = 0
     private(set) var latestRecord: MeasurementSession?
@@ -47,6 +48,10 @@ final class MeasurementController {
         frameCount = 0
         previousWorkDuration = .zero
         startCapture()
+    }
+
+    func recalibrateProximity() {
+        proximity = ProximityDetector()
     }
 
     func resume() {
@@ -104,6 +109,12 @@ final class MeasurementController {
                             self?.recordResult(result, at: receivedAt)
                         }
                     }
+                },
+                onFaceWidth: { [weak self] width, time in
+                    Task { @MainActor in
+                        guard let self, self.runID == id else { return }
+                        self.proximity.update(faceWidth: width, at: time)
+                    }
                 }
             )
             status = "カメラを起動中"
@@ -118,6 +129,7 @@ final class MeasurementController {
             } else {
                 session = MeasurementSession(id: id, startedAt: now, timeZoneID: TimeZone.current.identifier)
             }
+            recalibrateProximity()
             runBlinkCount = 0
             isTracking = false
             eyeDetection = nil

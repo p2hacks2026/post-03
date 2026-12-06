@@ -41,6 +41,22 @@ struct ContentView: View {
             Text("瞬き：\(measurement.blinkCount) 回")
             Text("受信フレーム数：\(measurement.frameCount)")
                 .monospacedDigit()
+            if measurement.capture != nil {
+                switch measurement.proximity.state {
+                case .calibrating:
+                    ProgressView("普段の姿勢で画面を見てください",
+                                 value: measurement.proximity.calibrationProgress)
+                case .normal:
+                    Text("普段の位置")
+                case .near:
+                    Text("！近づいています")
+                        .font(.title)
+                        .foregroundStyle(.red)
+                }
+                Text(measurement.proximity.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
+                    .monospacedDigit()
+                Button("基準を記録し直す", action: measurement.recalibrateProximity)
+            }
             if let latest = measurement.latestRecord {
                 let count = latest.events.count(where: { $0.kind == .blink })
                 Text("直近の保存記録：\(latest.startedAt.formatted(date: .abbreviated, time: .shortened))、瞬き \(count) 回")
