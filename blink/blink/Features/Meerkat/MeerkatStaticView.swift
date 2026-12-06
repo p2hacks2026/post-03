@@ -37,8 +37,10 @@ struct MeerkatStaticView: View {
             image(.footR, geometry: geometry[.footR]!, crouched: crouched)
             image(.headBase, geometry: geometry[.headBase]!, crouched: crouched)
             if pose == .resting {
+                // The standing blink artwork has the same 252×164 head canvas.
+                // Drawing it at the crouched eye geometry already aligns it to
+                // the seated head; an additional offset moves it off the face.
                 image(.eyesBlink, geometry: geometry[.eyesBlink]!, crouched: false)
-                    .offset(y: crouched ? 167 : 0)
             } else {
                 image(.eyesOpen, geometry: geometry[.eyesOpen]!, crouched: crouched)
             }
@@ -53,8 +55,7 @@ struct MeerkatStaticView: View {
     }
 
     private func image(_ part: MeerkatPart, geometry: PartGeometry, crouched: Bool) -> some View {
-        let prefix = crouched ? "\(color.rawValue)_crouch_" : "\(color.rawValue)_"
-        return Image(prefix + part.rawValue, bundle: .main).resizable()
+        Image(color.assetName(for: part, crouched: crouched), bundle: .main).resizable()
             .frame(width: geometry.size.width, height: geometry.size.height)
             .position(x: geometry.origin.x + geometry.size.width / 2, y: geometry.origin.y + geometry.size.height / 2)
     }
