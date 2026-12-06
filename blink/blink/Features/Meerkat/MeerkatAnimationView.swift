@@ -207,11 +207,15 @@ final class AssetLoader {
     private var cache: [String: NSImage] = [:]
 
     func image(color: MeerkatColor, part: MeerkatPart, crouched: Bool = false) -> NSImage {
-        load(crouched ? "\(color.rawValue)_crouch_\(part.rawValue)" : "\(color.rawValue)_\(part.rawValue)")
+        load(color.assetName(for: part, crouched: crouched))
     }
     func expression(_ name: String) -> NSImage { load(name) }
     private func load(_ name: String) -> NSImage {
         if let cached = cache[name] { return cached }
+        if let image = NSImage(named: NSImage.Name(name)) {
+            cache[name] = image
+            return image
+        }
         let url = Bundle.main.url(forResource: name, withExtension: "svg", subdirectory: "MeerkatAssets")
             ?? Bundle.main.url(forResource: name, withExtension: "svg")
         guard let url, let image = NSImage(contentsOf: url) else { return NSImage() }
