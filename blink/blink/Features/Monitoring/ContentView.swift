@@ -3,7 +3,8 @@ import SwiftUI
 
 struct ContentView: View {
     #if os(macOS)
-    let measurement: MeasurementController
+    @ObservedObject var measurement: MeasurementController
+    @ObservedObject var meerkatOverlay: MeerkatOverlayManager
 
     var body: some View {
         VStack(spacing: 16) {
@@ -77,10 +78,40 @@ struct ContentView: View {
                 Button("停止", action: measurement.stop)
                     .disabled(!measurement.hasSession || measurement.isChanging)
             }
+
+            #if DEBUG
+            Divider()
+            VStack(alignment: .leading, spacing: 10) {
+                Text("ミーアキャット開発プレビュー")
+                    .font(.headline)
+                Picker("カラー", selection: $meerkatOverlay.selectedColor) {
+                    ForEach(MeerkatColor.allCases) { color in
+                        Text(color.label).tag(color)
+                    }
+                }
+                .pickerStyle(.segmented)
+                HStack {
+                    ForEach(RestAlertLevel.allCases) { level in
+                        Button("Level \(level.rawValue)") {
+                            meerkatOverlay.show(level)
+                        }
+                        .disabled(meerkatOverlay.isShowing)
+                    }
+                    Button("閉じる", action: meerkatOverlay.dismiss)
+                        .disabled(!meerkatOverlay.isShowing)
+                }
+                Text("右下から全身がせり上がります。キャラクターをクリックすると休憩を開始します。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            #endif
         }
         .padding(24)
         .frame(minWidth: 340, minHeight: 180)
         .task { await measurement.loadLatest() }
+        .onAppear {
+            meerkatOverlay.onBreakStarted = { measurement.takeBreak() }
+        }
     }
     #else
     var body: some View {
@@ -90,10 +121,15 @@ struct ContentView: View {
     #endif
 }
 
-#Preview {
-    #if os(macOS)
-    ContentView(measurement: MeasurementController())
-    #else
-    ContentView()
-    #endif
+#if DEBUG
+private struct ContentView_Previews: PreviewProvider {
+    static var previews: some View {
+        #if os(macOS)
+        ContentView(measurement: MeasurementController(), meerkatOverlay: MeerkatOverlayManager())
+        #else
+        ContentView()
+        #endif
+    }
 }
+#endif
+
