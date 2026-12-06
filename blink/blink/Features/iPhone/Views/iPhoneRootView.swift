@@ -3,11 +3,27 @@ import SwiftUI
 struct iPhoneRootView: View {
     @StateObject private var store = iPhoneStore()
     @State private var selectedTab: iPhoneTab = .home
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     var body: some View {
+        Group {
+            if hasCompletedOnboarding {
+                mainInterface
+                    .transition(.opacity)
+            } else {
+                OnboardingFlowView {
+                    withAnimation(.easeInOut(duration: 0.45)) {
+                        hasCompletedOnboarding = true
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var mainInterface: some View {
         ZStack(alignment: .bottom) {
-            iPhoneTheme.background
-                .ignoresSafeArea()
+            iPhoneTheme.background.ignoresSafeArea()
 
             Group {
                 switch selectedTab {
