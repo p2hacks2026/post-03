@@ -1,5 +1,6 @@
 // Macの計測、休憩、保存を管理する。画面を閉じてもアプリが動いている間は計測を続ける。
 #if os(macOS)
+import AppKit
 import AVFoundation
 import Combine
 import Foundation
@@ -82,12 +83,27 @@ final class MeasurementController: ObservableObject {
         finishCapture(endingSession: true)
     }
 
+    private func authorizeCamera() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            // メニューバーから開始したときも、許可ダイアログを前面で確認できるようにする。
+            NSApp.activate()
+            return await AVCaptureDevice.requestAccess(for: .video)
+        case .denied, .restricted:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
     private func startCapture() {
         isChanging = true
         status = "カメラの許可を確認中"
         Task {
             defer { isChanging = false }
-            guard await AVCaptureDevice.requestAccess(for: .video) else {
+            guard await authorizeCamera() else {
                 status = "システム設定でカメラを許可してください"
                 return
             }
