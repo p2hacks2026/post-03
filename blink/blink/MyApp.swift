@@ -10,7 +10,7 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             #if os(iOS)
-            CompanionHomeView()
+            iPhoneRootView()
             #elseif os(macOS)
             ContentView(measurement: measurement)
             #else
