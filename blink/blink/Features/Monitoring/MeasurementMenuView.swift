@@ -5,7 +5,7 @@ import SwiftUI
 struct MeasurementMenuView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isActionHovered = false
-    let measurement: MeasurementController
+    @ObservedObject var measurement: MeasurementController
 
     private var statusColor: Color {
         colorScheme == .dark ? Color(red: 0.87, green: 0.83, blue: 0.93)
