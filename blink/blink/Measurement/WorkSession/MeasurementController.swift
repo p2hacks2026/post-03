@@ -20,6 +20,8 @@ final class MeasurementController {
     private var session: MeasurementSession?
     private var runID: UUID?
     private var runBlinkCount = 0
+    private var lastProximitySampleTime: TimeInterval?
+    private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
     private var workStartedAt: ContinuousClock.Instant?
     private var previousWorkDuration: Duration = .zero
@@ -45,6 +47,7 @@ final class MeasurementController {
     func start() {
         guard !hasSession, !isChanging else { return }
         blinkCount = 0
+        lastProximitySampleTime = nil
         frameCount = 0
         previousWorkDuration = .zero
         startCapture()
@@ -111,9 +114,9 @@ final class MeasurementController {
                     }
                 },
                 onFaceWidth: { [weak self] width, time in
-                    Task { @MainActor in
+                    Task { @MainActor [weak self] in
                         guard let self, self.runID == id else { return }
-                        self.proximity.update(faceWidth: width, at: time)
+                        self.recordProximity(faceWidth: width, at: time)
                     }
                 }
             )
@@ -164,6 +167,17 @@ final class MeasurementController {
             }
             isChanging = false
         }
+    }
+
+    private func recordProximity(faceWidth: Double?, at time: TimeInterval) {
+        proximity.update(faceWidth: faceWidth, at: time)
+        guard let ratio = proximity.ratio, ratio.isFinite, ratio > 0 else { return }
+        if let lastProximitySampleTime, time - lastProximitySampleTime < proximitySampleInterval {
+            return
+        }
+
+        lastProximitySampleTime = time
+        session?.events.append(.init(occurredAt: .now, kind: .proximitySample, proximityRatio: ratio))
     }
 
     private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {

@@ -25,6 +25,9 @@ nonisolated struct MeasurementEvent: Codable, Sendable {
 
     /// 何が起きたか。下の MeasurementEventKind で表す。
     let kind: MeasurementEventKind
+
+    /// 顔の幅を基準姿勢での幅で割った倍率。基準比のサンプルにだけ入る。
+    var proximityRatio: Double? = nil
 }
 
 nonisolated enum MeasurementEventKind: String, Codable, Sendable {
@@ -40,6 +43,8 @@ nonisolated enum MeasurementEventKind: String, Codable, Sendable {
     /// 両目を検出できなくなった。ここから再検出までは未計測の区間になる。
     case trackingLost
 
+    /// 計測中に取得した、基準姿勢に対する顔の幅の倍率。
+    case proximitySample
     /// 距離計測側で、顔が画面に近づいたと判定した。
     case proximityStarted
     /// 距離計測側で、顔が基準の位置に戻ったと判定した。
