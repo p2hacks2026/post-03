@@ -461,8 +461,10 @@ private struct LivingMeerkatView: View {
             let blinkCycle = time.truncatingRemainder(dividingBy: blinkDuration)
             let blinkStart = mood == .happy ? 1.82 : blinkDuration - 0.22
             let blinking = blinkCycle > blinkStart && blinkCycle < blinkDuration - 0.03
-            let breath = reduceMotion ? 0 : sin(time * 2.05)
-            let secondary = reduceMotion ? 0 : sin(time * 1.23 + 0.8)
+            let breathSpeed = mood == .happy ? 1.35 : 2.05
+            let secondarySpeed = mood == .happy ? 0.72 : 1.23
+            let breath = reduceMotion ? 0 : sin(time * breathSpeed)
+            let secondary = reduceMotion ? 0 : sin(time * secondarySpeed + 0.8)
 
             OnboardingMeerkatRig(
                 pose: pose,
@@ -479,7 +481,7 @@ private struct LivingMeerkatView: View {
                 anchor: .bottom
             )
             .offset(
-                x: celebrates ? secondary * 3 : secondary * 0.7,
+                x: celebrates ? secondary * 1.4 : secondary * 0.7,
                 y: breath * 1.8
             )
         }
@@ -537,9 +539,11 @@ private struct OnboardingMeerkatRig: View {
 
     private func rig(crouched: Bool) -> some View {
         let geometry = crouched ? PartGeometry.crouched : PartGeometry.all
-        let tailAngle = reduceMotion ? 0 : secondaryMotion * (celebrates ? 10 : 5.5)
+        let tailAmplitude = mood == .happy ? 3.2 : (celebrates ? 10 : 5.5)
+        let tailAngle = reduceMotion ? 0 : secondaryMotion * tailAmplitude
         let moodTilt = mood == .curious ? -6.5 : 0
-        let headAngle = reduceMotion ? moodTilt : moodTilt + secondaryMotion * (celebrates ? 3.2 : 1.35)
+        let headAmplitude = mood == .happy ? 1.8 : (celebrates ? 3.2 : 1.35)
+        let headAngle = reduceMotion ? moodTilt : moodTilt + secondaryMotion * headAmplitude
         let headLag = reduceMotion ? 0 : sin(secondaryMotion * .pi / 2) * 2.2
 
         return ZStack(alignment: .topLeading) {
