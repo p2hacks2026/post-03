@@ -65,6 +65,11 @@ struct ContentView: View {
                 let count = latest.events.count(where: { $0.kind == .blink })
                 Text("直近の保存記録：\(latest.startedAt.formatted(date: .abbreviated, time: .shortened))、瞬き \(count) 回")
             }
+            if let syncStatus = measurement.syncStatus {
+                Text(syncStatus)
+                    .font(.caption)
+                    .textSelection(.enabled)
+            }
             if let error = measurement.storageError {
                 Text(error).foregroundStyle(.red)
             }
