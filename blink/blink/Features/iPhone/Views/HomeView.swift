@@ -43,6 +43,11 @@ struct HomeView: View {
                 .padding(.vertical, 28)
                 .iPhoneCard(backgroundColor: iPhoneTheme.softPurple.opacity(0.55), cornerRadius: 24)
 
+                #if os(iOS)
+                // TODO: レポート画面に同期記録の表示を実装したら、確認用のカードを削除する。
+                LatestSessionCard()
+                #endif
+
                 // 前回比カード
                 VStack(alignment: .leading, spacing: 18) {
                     Text("前回比")

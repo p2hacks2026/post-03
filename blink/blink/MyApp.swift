@@ -28,11 +28,12 @@ import AppKit
             #endif
         }
         #if os(macOS)
-        #if DEBUG
-        Window("Firestore 保存テスト", id: "firestore-write-test") {
-            FirestoreWriteTestView()
+        Window("同期アカウント", id: "sync-account") {
+            SyncAccountSection()
+                .padding(20)
+                .frame(minWidth: 320)
         }
-        #endif
+        .windowResizability(.contentSize)
         MenuBarExtra {
             MeasurementMenuView(measurement: measurement)
         } label: {
