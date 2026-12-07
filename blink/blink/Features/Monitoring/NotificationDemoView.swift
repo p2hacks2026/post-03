@@ -20,7 +20,7 @@ private enum DemoNotificationMode: String, CaseIterable, Identifiable {
 
 private enum DemoPrompt: String, Identifiable, Equatable {
     case subtle = "そろそろ休憩しない？" // ミーアキャット Level 1 に相当
-    case strong = "休憩しようよ〜" // 全身で休憩を提案　に相当
+    case strong = "休憩しようよ〜" // 全身で休憩　に相当
 
     var id: Self { self }
 }
@@ -49,29 +49,32 @@ struct NotificationDemoView: View {
             let snoozing = snoozeUntil.map { $0 > now } ?? false
             let automaticPrompt = canEvaluateAutomaticNotifications ? self.automaticPrompt : nil
             let prompt = snoozing ? nil : (pendingPrompt ?? manualPrompt ?? automaticPrompt)
+            let resultLabel = snoozing ? "スヌーズ中" : (prompt == .subtle ? "控えめ通知" : (prompt == .strong ? "強め通知" : "通知なし"))
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("通知デモ")
                     .font(.headline)
 
-                Picker("通知モード", selection: $mode) {
-                    ForEach(DemoNotificationMode.allCases) { option in
-                        Text(option.rawValue).tag(option)
+                HStack(spacing: 8) {
+                    Picker("通知モード", selection: $mode) {
+                        ForEach(DemoNotificationMode.allCases) { option in
+                            Text(option.rawValue).tag(option)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
+                    .pickerStyle(.segmented)
 
-                Picker("仮の疲労度", selection: $fatigue) {
-                    ForEach(DemoFatigue.allCases) { level in
-                        Text(level.rawValue).tag(level)
+                    Picker("仮の疲労度", selection: $fatigue) {
+                        ForEach(DemoFatigue.allCases) { level in
+                            Text(level.rawValue).tag(level)
+                        }
                     }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
 
-                Text("最後の操作から \(secondsSinceLastInput) 秒（20秒で操作停止と判定）")
-                    .monospacedDigit()
-
-                HStack {
+                HStack(spacing: 10) {
+                    Text("最後の操作から \(secondsSinceLastInput) 秒")
+                        .monospacedDigit()
+                        .fixedSize()
                     Button("控えめ通知を表示") {
                         manualPrompt = .subtle
                         pendingPrompt = .subtle
@@ -90,46 +93,17 @@ struct NotificationDemoView: View {
                         snoozeCount = 0
                         snoozeUntil = nil
                     }
+                    Text("判定結果：\(resultLabel)")
+                        .lineLimit(1)
+                        .fixedSize()
                 }
+                .controlSize(.small)
 
                 if snoozing, let snoozeUntil {
                     Text("スヌーズ中：あと \(max(0, Int(snoozeUntil.timeIntervalSince(now).rounded(.up)))) 秒で再判定します")
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
-                } else if let prompt {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(prompt.rawValue)
-                            .font(prompt == .strong ? .title3.weight(.semibold) : .body)
-                        HStack {
-                            Button("休憩する") {
-                                manualPrompt = nil
-                                pendingPrompt = nil
-                                snoozeCount = 0
-                                snoozeUntil = nil
-                                dismissLinkedMeerkat()
-                                onTakeBreak()
-                            }
-                            .disabled(!canStartBreak)
-                            Button("もう少し後で") {
-                                pendingPrompt = nil
-                                snoozeCount += 1
-                                snoozeUntil = now.addingTimeInterval(30)
-                                dismissLinkedMeerkat()
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(prompt == .strong ? Color.orange.opacity(0.16) : Color.blue.opacity(0.10))
-                    .clipShape(.rect(cornerRadius: 8))
-                } else {
-                    Text("判定結果：通知なし")
-                        .foregroundStyle(.secondary)
                 }
-
-                Text("デモ条件：操作中は低＝通知なし／中＝健康優先のみ控えめ／高＝バランス・健康優先で控えめ。20秒以上の停止後は低＝通知なし／中＝集中優先は通知なし、バランスは控えめ、健康優先は強め／高＝全モードで強め。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,8 +167,30 @@ struct NotificationDemoView: View {
         } else {
             level = prompt == .subtle ? .gentle : .concerned
         }
-        meerkatOverlay.showPersistent(level)
+        meerkatOverlay.showPersistent(
+            level,
+            prompt: prompt.rawValue,
+            canStartBreak: canStartBreak,
+            onRest: restFromPrompt,
+            onSnooze: snoozeFromPrompt
+        )
         ownsMeerkatOverlay = true
+    }
+
+    private func restFromPrompt() {
+        manualPrompt = nil
+        pendingPrompt = nil
+        snoozeCount = 0
+        snoozeUntil = nil
+        dismissLinkedMeerkat()
+        onTakeBreak()
+    }
+
+    private func snoozeFromPrompt() {
+        pendingPrompt = nil
+        snoozeCount += 1
+        snoozeUntil = .now.addingTimeInterval(30)
+        dismissLinkedMeerkat()
     }
 
     private func dismissLinkedMeerkat() {

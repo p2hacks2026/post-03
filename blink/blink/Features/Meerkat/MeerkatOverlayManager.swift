@@ -18,26 +18,44 @@ final class MeerkatOverlayManager: ObservableObject {
         present(level, persistsUntilDismissed: false)
     }
 
-    func showPersistent(_ level: RestAlertLevel) {
-        guard currentLevel != level || !isShowing else { return }
+    func showPersistent(
+        _ level: RestAlertLevel,
+        prompt: String,
+        canStartBreak: Bool,
+        onRest: @escaping () -> Void,
+        onSnooze: @escaping () -> Void
+    ) {
+        if isShowing && currentLevel == level { return }
         let startsCrouched = isShowing && currentLevel == .gentle && level != .gentle
         dismissalTask?.cancel()
         dismissalTask = nil
         panel?.orderOut(nil)
         panel = nil
         isShowing = false
-        present(level, persistsUntilDismissed: true, startsCrouched: startsCrouched)
+        present(
+            level,
+            persistsUntilDismissed: true,
+            startsCrouched: startsCrouched,
+            prompt: prompt,
+            canStartBreak: canStartBreak,
+            onRest: onRest,
+            onSnooze: onSnooze
+        )
     }
 
     private func present(
         _ level: RestAlertLevel,
         persistsUntilDismissed: Bool,
-        startsCrouched: Bool = false
+        startsCrouched: Bool = false,
+        prompt: String? = nil,
+        canStartBreak: Bool = false,
+        onRest: @escaping () -> Void = {},
+        onSnooze: @escaping () -> Void = {}
     ) {
         isShowing = true
         currentLevel = level
         let start = Date()
-        let view = MeerkatAnimationView(
+        let meerkat = MeerkatAnimationView(
             color: selectedColor,
             level: level,
             startDate: start,
@@ -46,9 +64,26 @@ final class MeerkatOverlayManager: ObservableObject {
         ) { [weak self] in
             if !persistsUntilDismissed { self?.beginBreak() }
         }
-        .scaleEffect(0.28, anchor: .topLeading)
-        .frame(width: 140, height: 182, alignment: .topLeading)
-        let panel = MeerkatPanel(content: view, ignoresMouseEvents: persistsUntilDismissed)
+        let content: AnyView
+        let panelSize: CGSize
+        if persistsUntilDismissed {
+            content = AnyView(MeerkatNotificationOverlayView(
+                prompt: prompt ?? "",
+                level: level,
+                color: selectedColor,
+                startDate: start,
+                startsCrouched: startsCrouched,
+                canStartBreak: canStartBreak,
+                onRest: onRest,
+                onSnooze: onSnooze
+            ))
+            panelSize = CGSize(width: 450, height: 190)
+        } else {
+            content = AnyView(meerkat.scaleEffect(0.28, anchor: .topLeading)
+                .frame(width: 140, height: 182, alignment: .topLeading))
+            panelSize = CGSize(width: 140, height: 182)
+        }
+        let panel = MeerkatPanel(content: content, size: panelSize)
         self.panel = panel
         panel.presentAtBottomRight()
 
@@ -82,9 +117,9 @@ final class MeerkatOverlayManager: ObservableObject {
 typealias ReminderCoordinator = MeerkatOverlayManager
 
 final class MeerkatPanel: NSPanel {
-    init<Content: View>(content: Content, ignoresMouseEvents: Bool = false) {
+    init<Content: View>(content: Content, size: CGSize = CGSize(width: 140, height: 182)) {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 140, height: 182),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -97,7 +132,6 @@ final class MeerkatPanel: NSPanel {
         hidesOnDeactivate = false
         isMovable = false
         becomesKeyOnlyIfNeeded = true
-        self.ignoresMouseEvents = ignoresMouseEvents
         contentView = NSHostingView(rootView: content)
     }
 
@@ -109,6 +143,55 @@ final class MeerkatPanel: NSPanel {
         guard let visible = screen?.visibleFrame else { return }
         setFrameOrigin(NSPoint(x: visible.maxX - frame.width - 8, y: visible.minY + 6))
         orderFrontRegardless()
+    }
+}
+
+private struct MeerkatNotificationOverlayView: View {
+    let prompt: String
+    let level: RestAlertLevel
+    let color: MeerkatColor
+    let startDate: Date
+    let startsCrouched: Bool
+    let canStartBreak: Bool
+    let onRest: () -> Void
+    let onSnooze: () -> Void
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(prompt)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("休憩する", action: onRest)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canStartBreak)
+                    Button("もう少し後で", action: onSnooze)
+                        .buttonStyle(.bordered)
+                }
+                .controlSize(.small)
+            }
+            .padding(12)
+            .frame(width: 282, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(.quaternary, lineWidth: 1)
+            }
+
+            MeerkatAnimationView(
+                color: color,
+                level: level,
+                startDate: startDate,
+                persistsUntilDismissed: true,
+                startsCrouched: startsCrouched,
+                onTap: {}
+            )
+            .scaleEffect(0.28, anchor: .topLeading)
+            .frame(width: 140, height: 182, alignment: .topLeading)
+        }
+        .padding(4)
+        .frame(width: 450, height: 190, alignment: .bottomLeading)
     }
 }
 #endif
