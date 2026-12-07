@@ -25,6 +25,10 @@ struct SettingsView: View {
                         .foregroundStyle(iPhoneTheme.textPrimary)
                 }
 
+                #if os(iOS)
+                SyncAccountSection()
+                #endif
+
                 // キャラクター選択カード
                 HStack(spacing: 16) {
                     // TODO: Assetsにキャラクター顔アイコンを追加したら差し替え

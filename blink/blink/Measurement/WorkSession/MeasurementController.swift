@@ -4,6 +4,9 @@ import AppKit
 import AVFoundation
 import Combine
 import Foundation
+import FirebaseAuth
+import FirebaseCore
+import FirebaseFirestore
 
 @MainActor
 final class MeasurementController: ObservableObject {
@@ -16,6 +19,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
+    @Published private(set) var syncStatus: String?
     @Published private(set) var status = "停止中"
     @Published private(set) var isChanging = false
 
@@ -174,6 +178,7 @@ final class MeasurementController: ObservableObject {
         let camera = capture
         let pendingCheckpoint = checkpoint
         let record = session
+        let sessionBlinkCount = blinkCount
         capture = nil
         runID = nil
         eyeDetection = nil
@@ -184,7 +189,12 @@ final class MeasurementController: ObservableObject {
             await camera?.stop()
             // 保存中の途中記録が、休憩または終了を含む記録を上書きしないようにする。
             await pendingCheckpoint?.value
-            if let record, await save(record) { latestRecord = record }
+            if let record, await save(record) {
+                latestRecord = record
+                if endingSession {
+                    Task { await upload(record, blinkCount: sessionBlinkCount) }
+                }
+            }
             if endingSession {
                 session = nil
                 status = "停止中"
@@ -259,6 +269,88 @@ final class MeasurementController: ObservableObject {
                 } catch {
                     return
                 }
+            }
+        }
+    }
+
+    private func upload(_ record: MeasurementSession, blinkCount: Int) async {
+        guard let endedAt = record.endedAt else { return }
+        guard FirebaseApp.app() != nil, let user = Auth.auth().currentUser else {
+            syncStatus = "Macに保存済み。同期するにはログインしてください。"
+            return
+        }
+
+        var workStart: Date? = record.startedAt
+        var totalWorkSeconds: TimeInterval = 0
+        var longestWorkSeconds: TimeInterval = 0
+        var proximitySampleCount = 0
+        var averageProximityRatio = 0.0
+        var maxProximityRatio = 0.0
+        for event in record.events {
+            switch event.kind {
+            case .proximitySample:
+                if let ratio = event.proximityRatio, ratio.isFinite, ratio > 0 {
+                    proximitySampleCount += 1
+                    averageProximityRatio += (ratio - averageProximityRatio) / Double(proximitySampleCount)
+                    maxProximityRatio = max(maxProximityRatio, ratio)
+                }
+            case .breakStarted:
+                if let start = workStart {
+                    let duration = max(0, event.occurredAt.timeIntervalSince(start))
+                    totalWorkSeconds += duration
+                    longestWorkSeconds = max(longestWorkSeconds, duration)
+                    workStart = nil
+                }
+            case .breakEnded:
+                workStart = event.occurredAt
+            default:
+                break
+            }
+        }
+        if let start = workStart {
+            let duration = max(0, endedAt.timeIntervalSince(start))
+            totalWorkSeconds += duration
+            longestWorkSeconds = max(longestWorkSeconds, duration)
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: record.timeZoneID) ?? .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        let sessionID = record.id.uuidString
+        let reference = Firestore.firestore()
+            .collection("users").document(user.uid)
+            .collection("sessionSummaries").document(sessionID)
+
+        var summary: [String: Any] = [
+            "sessionId": sessionID,
+            "startedAt": Timestamp(date: record.startedAt),
+            "endedAt": Timestamp(date: endedAt),
+            "timeZoneID": record.timeZoneID,
+            "dayKey": formatter.string(from: record.startedAt),
+            "blinkCount": blinkCount,
+            "totalWorkSeconds": Int(totalWorkSeconds),
+            "longestContinuousWorkSeconds": Int(longestWorkSeconds),
+            "schemaVersion": 1,
+            "isTest": false,
+        ]
+        if proximitySampleCount > 0 {
+            summary["proximity"] = [
+                "sampleCount": proximitySampleCount,
+                "averageRatio": averageProximityRatio,
+                "maxRatio": maxProximityRatio,
+            ]
+        }
+
+        syncStatus = "Macに保存済み。Firestoreに送信中…"
+        do {
+            try await reference.setData(summary)
+            if latestRecord?.id == record.id {
+                syncStatus = "Firestoreに保存しました。"
+            }
+        } catch {
+            if latestRecord?.id == record.id {
+                syncStatus = "Macに保存済み。Firestoreへの送信に失敗しました：\(error.localizedDescription)"
             }
         }
     }

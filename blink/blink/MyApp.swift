@@ -6,6 +6,12 @@ import AppKit
 #endif
 
 @main struct MyApp: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(FirebaseStartupDelegate.self) private var firebaseDelegate
+    #elseif os(macOS)
+    @NSApplicationDelegateAdaptor(FirebaseStartupDelegate.self) private var firebaseDelegate
+    #endif
+
     #if os(macOS)
     @StateObject private var measurement = MeasurementController()
     @StateObject private var meerkatOverlay = MeerkatOverlayManager()
@@ -22,6 +28,12 @@ import AppKit
             #endif
         }
         #if os(macOS)
+        Window("同期アカウント", id: "sync-account") {
+            SyncAccountSection()
+                .padding(20)
+                .frame(minWidth: 320)
+        }
+        .windowResizability(.contentSize)
         MenuBarExtra {
             MeasurementMenuView(measurement: measurement)
         } label: {
