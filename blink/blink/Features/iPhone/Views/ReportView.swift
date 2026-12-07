@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReportView: View {
     @ObservedObject var store: iPhoneStore
+    @ObservedObject var history: SessionHistory
     @Binding var selectedTab: iPhoneTab
 
     var body: some View {
@@ -66,7 +67,7 @@ struct ReportView: View {
                         title: "瞬き",
                         value: "\(store.currentBlinkRate)",
                         unit: "回/分",
-                        diffText: "前回比 \(signedText(store.blinkDiff)) 回/分"
+                        diffText: "前回比 \(history.comparison?.blinkRate.signedText ?? "—")"
                     ) {
                         MiniBarChart(values: store.recentBlinkBars)
                     }
@@ -78,7 +79,7 @@ struct ReportView: View {
                     title: "画面との距離",
                     value: "\(store.currentDistanceCm)",
                     unit: "cm",
-                    diffText: "前回比 \(signedText(store.distanceDiff)) cm"
+                    diffText: "顔の近さ 前回比 \(history.comparison?.proximity.signedText ?? "—")"
                 ) {
                     MiniLineChart(values: store.recentDistancePoints)
                 }
@@ -88,7 +89,7 @@ struct ReportView: View {
                     title: "連続作業",
                     value: "\(store.currentWorkMinutes)",
                     unit: "分",
-                    diffText: "前回比 \(signedText(store.workDurationDiff)) 分"
+                    diffText: "前回比 \(history.comparison?.continuousWork.signedText ?? "—")"
                 ) {
                     MiniBarChart(values: store.recentWorkBars)
                 }
@@ -142,10 +143,6 @@ struct ReportView: View {
         }
         .padding(20)
         .iPhoneCard()
-    }
-
-    private func signedText(_ value: Int) -> String {
-        value >= 0 ? "+\(value)" : "\(value)"
     }
 }
 

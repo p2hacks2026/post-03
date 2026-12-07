@@ -36,9 +36,6 @@ final class iPhoneStore: ObservableObject {
     @Published var currentStatusText: String = "休憩中"
 
     // 前回比
-    @Published var blinkDiff: Int = 3           // +3 回/分
-    @Published var distanceDiff: Int = 3        // +3 cm
-    @Published var workDurationDiff: Int = -7   // -7 分
 
     // MARK: - レポート一覧用データ
     @Published var reportDateText: String = "12月6日"
