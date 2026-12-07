@@ -5,6 +5,10 @@ struct SettingsView: View {
     @Binding var selectedTab: iPhoneTab
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
+    #if DEBUG && os(iOS)
+    @State private var showsFirestoreWriteTest = false
+    #endif
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -24,6 +28,13 @@ struct SettingsView: View {
                         .font(.headline.bold())
                         .foregroundStyle(iPhoneTheme.textPrimary)
                 }
+
+                #if DEBUG && os(iOS)
+                Button("Firestore 保存テスト") { showsFirestoreWriteTest = true }
+                    .sheet(isPresented: $showsFirestoreWriteTest) {
+                        FirestoreWriteTestView()
+                    }
+                #endif
 
                 // キャラクター選択カード
                 HStack(spacing: 16) {
