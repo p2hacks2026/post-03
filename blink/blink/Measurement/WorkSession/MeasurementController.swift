@@ -12,6 +12,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var proximity = ProximityDetector()
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
+    @Published private(set) var secondsSinceLastInput = 0
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
     @Published private(set) var status = "停止中"
@@ -23,6 +24,8 @@ final class MeasurementController: ObservableObject {
     private var lastProximitySampleTime: TimeInterval?
     private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
+    private var inputActivityTracker = InputActivityTracker()
+    private var inputActivityTask: Task<Void, Never>?
     private var workStartedAt: ContinuousClock.Instant?
     private var previousWorkDuration: Duration = .zero
     private var checkpoint: Task<Void, Never>?
@@ -154,12 +157,14 @@ final class MeasurementController: ObservableObject {
             runID = id
             capture = camera
             workStartedAt = .now
+            startInputActivityTracking()
             status = "計測中"
             startCheckpointing()
         }
     }
 
     private func finishCapture(endingSession: Bool) {
+        stopInputActivityTracking()
         isChanging = true
         status = endingSession ? "保存中" : "休憩中"
         let camera = capture
@@ -182,6 +187,33 @@ final class MeasurementController: ObservableObject {
             }
             isChanging = false
         }
+    }
+
+    private func startInputActivityTracking() {
+        stopInputActivityTracking()
+        inputActivityTracker.start()
+        secondsSinceLastInput = 0
+        inputActivityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let seconds = self.inputActivityTracker.secondsSinceLastInput()
+                if self.secondsSinceLastInput != seconds {
+                    self.secondsSinceLastInput = seconds
+                }
+                do {
+                    try await Task.sleep(for: .milliseconds(200))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopInputActivityTracking() {
+        inputActivityTask?.cancel()
+        inputActivityTask = nil
+        inputActivityTracker = InputActivityTracker()
+        secondsSinceLastInput = 0
     }
 
     private func recordProximity(faceWidth: Double?, at time: TimeInterval) {

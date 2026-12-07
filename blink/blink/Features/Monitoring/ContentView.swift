@@ -33,6 +33,10 @@ struct ContentView: View {
                     .monospacedDigit()
             }
             if measurement.capture != nil {
+                Text("最後の操作から：\(measurement.secondsSinceLastInput)秒")
+                    .monospacedDigit()
+            }
+            if measurement.capture != nil {
                 if let result = measurement.eyeDetection {
                     Text(result.contours.count == 2 ? "目の検出：2 / 2" : "未計測：両目の検出を待っています")
                     if let interval = result.interval {
