@@ -33,6 +33,10 @@ struct ContentView: View {
                     .monospacedDigit()
             }
             if measurement.capture != nil {
+                Text("最後の操作から：\(measurement.secondsSinceLastInput)秒")
+                    .monospacedDigit()
+            }
+            if measurement.capture != nil {
                 if let result = measurement.eyeDetection {
                     Text(result.contours.count == 2 ? "目の検出：2 / 2" : "未計測：両目の検出を待っています")
                     if let interval = result.interval {
@@ -88,6 +92,15 @@ struct ContentView: View {
             }
 
             #if DEBUG
+            Divider()
+            NotificationDemoView(
+                meerkatOverlay: meerkatOverlay,
+                secondsSinceLastInput: measurement.secondsSinceLastInput,
+                hasDetectedInputSinceStart: measurement.hasDetectedInputSinceStart,
+                canStartBreak: measurement.hasSession && !measurement.isOnBreak && !measurement.isChanging,
+                canEvaluateAutomaticNotifications: measurement.canEvaluateAutomaticNotifications,
+                onTakeBreak: measurement.takeBreak
+            )
             Divider()
             VStack(alignment: .leading, spacing: 10) {
                 Text("ミーアキャット開発プレビュー")
