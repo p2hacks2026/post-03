@@ -13,6 +13,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
     @Published private(set) var secondsSinceLastInput = 0
+    @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
     @Published private(set) var status = "停止中"
@@ -33,6 +34,9 @@ final class MeasurementController: ObservableObject {
 
     var hasSession: Bool { session != nil }
     var isOnBreak: Bool { hasSession && workStartedAt == nil }
+    var canEvaluateAutomaticNotifications: Bool {
+        hasSession && workStartedAt != nil
+    }
     var workSeconds: Int {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
@@ -193,6 +197,7 @@ final class MeasurementController: ObservableObject {
         stopInputActivityTracking()
         inputActivityTracker.start()
         secondsSinceLastInput = 0
+        hasDetectedInputSinceStart = false
         inputActivityTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -200,6 +205,7 @@ final class MeasurementController: ObservableObject {
                 if self.secondsSinceLastInput != seconds {
                     self.secondsSinceLastInput = seconds
                 }
+                self.hasDetectedInputSinceStart = self.inputActivityTracker.hasDetectedInputSinceStart
                 do {
                     try await Task.sleep(for: .milliseconds(200))
                 } catch {
@@ -214,6 +220,7 @@ final class MeasurementController: ObservableObject {
         inputActivityTask = nil
         inputActivityTracker = InputActivityTracker()
         secondsSinceLastInput = 0
+        hasDetectedInputSinceStart = false
     }
 
     private func recordProximity(faceWidth: Double?, at time: TimeInterval) {

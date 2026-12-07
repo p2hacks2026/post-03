@@ -9,11 +9,13 @@ struct InputActivityTracker {
     private let anyInputEventType = CGEventType(rawValue: UInt32.max)!
     private var baselineSystemIdleSeconds: TimeInterval?
     private var previousSystemIdleSeconds: TimeInterval?
+    private(set) var hasDetectedInputSinceStart = false
 
     mutating func start() {
         let current = systemIdleSeconds()
         baselineSystemIdleSeconds = current
         previousSystemIdleSeconds = current
+        hasDetectedInputSinceStart = false
     }
 
     mutating func secondsSinceLastInput() -> Int {
@@ -21,6 +23,7 @@ struct InputActivityTracker {
         if let previousSystemIdleSeconds, current + 0.05 < previousSystemIdleSeconds {
             // 前回の取得から新しい入力があったため、計測開始時の差し引きを解除する。
             baselineSystemIdleSeconds = 0
+            hasDetectedInputSinceStart = true
         }
         previousSystemIdleSeconds = current
 

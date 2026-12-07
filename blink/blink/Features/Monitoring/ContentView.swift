@@ -88,6 +88,14 @@ struct ContentView: View {
 
             #if DEBUG
             Divider()
+            NotificationDemoView(
+                secondsSinceLastInput: measurement.secondsSinceLastInput,
+                hasDetectedInputSinceStart: measurement.hasDetectedInputSinceStart,
+                canStartBreak: measurement.hasSession && !measurement.isOnBreak && !measurement.isChanging,
+                canEvaluateAutomaticNotifications: measurement.canEvaluateAutomaticNotifications,
+                onTakeBreak: measurement.takeBreak
+            )
+            Divider()
             VStack(alignment: .leading, spacing: 10) {
                 Text("ミーアキャット開発プレビュー")
                     .font(.headline)
