@@ -20,6 +20,8 @@ struct MeerkatAnimationView: View {
     let color: MeerkatColor
     let level: RestAlertLevel
     let startDate: Date
+    let persistsUntilDismissed: Bool
+    let startsCrouched: Bool
     let onTap: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,16 +33,19 @@ struct MeerkatAnimationView: View {
             let pose = animationPose(at: elapsed)
             let standing = reduceMotion ? reducedStanding(for: pose.state) : pose.state.standingAmount
 
-            ZStack(alignment: .topLeading) {
+            let rig = ZStack(alignment: .topLeading) {
                 crouchedRig(pose).opacity(1 - standing)
                 standingRig(pose).opacity(standing)
             }
             .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
             .offset(y: pose.verticalOffset)
+
+            rig
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
-            .accessibilityLabel("休憩を始める")
-            .accessibilityAddTraits(.isButton)
+            .allowsHitTesting(!persistsUntilDismissed)
+            .accessibilityLabel(persistsUntilDismissed ? "休憩の提案" : "休憩を始める")
+            .accessibilityAddTraits(persistsUntilDismissed ? [] : .isButton)
         }
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
     }
@@ -177,8 +182,17 @@ struct MeerkatAnimationView: View {
 
     private func animationState(at time: TimeInterval) -> MeerkatAnimationState {
         let exitDuration = 0.75
-        let exitStart = level.duration - exitDuration
-        if time >= exitStart { return .exiting(progress: clamped((time - exitStart) / exitDuration)) }
+        let exitStart = persistsUntilDismissed ? .infinity : level.duration - exitDuration
+        if !persistsUntilDismissed, time >= exitStart { return .exiting(progress: clamped((time - exitStart) / exitDuration)) }
+
+        if startsCrouched {
+            let riseDuration = level == .concerned ? 0.9 : 0.55
+            if time < riseDuration {
+                return .rising(progress: spring(clamped(time / riseDuration)))
+            }
+            return .presenting
+        }
+
         let entry = level.entryDuration
         if time < entry { return .enteringCrouched(progress: clamped(time / entry)) }
         if level == .gentle { return .crouched }
@@ -190,7 +204,7 @@ struct MeerkatAnimationView: View {
         if time < riseEnd { return .rising(progress: spring(clamped((time - pauseEnd) / riseDuration))) }
         let crouchDuration = 0.7
         let crouchStart = exitStart - crouchDuration
-        if time >= crouchStart { return .crouching(progress: smoothstep(clamped((time - crouchStart) / crouchDuration))) }
+        if !persistsUntilDismissed, time >= crouchStart { return .crouching(progress: smoothstep(clamped((time - crouchStart) / crouchDuration))) }
         return .presenting
     }
 

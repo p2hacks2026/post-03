@@ -89,6 +89,7 @@ struct ContentView: View {
             #if DEBUG
             Divider()
             NotificationDemoView(
+                meerkatOverlay: meerkatOverlay,
                 secondsSinceLastInput: measurement.secondsSinceLastInput,
                 hasDetectedInputSinceStart: measurement.hasDetectedInputSinceStart,
                 canStartBreak: measurement.hasSession && !measurement.isOnBreak && !measurement.isChanging,

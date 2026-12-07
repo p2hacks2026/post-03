@@ -18,14 +18,15 @@ private enum DemoNotificationMode: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-private enum DemoPrompt: String, Identifiable {
-    case subtle = "そろそろ休憩しない？" // 顔だけ静かに表示　に相当
+private enum DemoPrompt: String, Identifiable, Equatable {
+    case subtle = "そろそろ休憩しない？" // ミーアキャット Level 1 に相当
     case strong = "休憩しようよ〜" // 全身で休憩を提案　に相当
 
     var id: Self { self }
 }
 
 struct NotificationDemoView: View {
+    @ObservedObject var meerkatOverlay: MeerkatOverlayManager
     let secondsSinceLastInput: Int
     let hasDetectedInputSinceStart: Bool
     let canStartBreak: Bool
@@ -37,6 +38,10 @@ struct NotificationDemoView: View {
     @State private var manualPrompt: DemoPrompt?
     @State private var pendingPrompt: DemoPrompt?
     @State private var snoozeUntil: Date?
+    @State private var snoozeCount = 0
+    @State private var ownsMeerkatOverlay = false
+
+    private let snoozesBeforeUrgentLevel = 3
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -70,16 +75,19 @@ struct NotificationDemoView: View {
                     Button("控えめ通知を表示") {
                         manualPrompt = .subtle
                         pendingPrompt = .subtle
+                        snoozeCount = 0
                         snoozeUntil = nil
                     }
                     Button("強め通知を表示") {
                         manualPrompt = .strong
                         pendingPrompt = .strong
+                        snoozeCount = 0
                         snoozeUntil = nil
                     }
                     Button("自動判定") {
                         manualPrompt = nil
                         pendingPrompt = automaticPrompt
+                        snoozeCount = 0
                         snoozeUntil = nil
                     }
                 }
@@ -96,13 +104,17 @@ struct NotificationDemoView: View {
                             Button("休憩する") {
                                 manualPrompt = nil
                                 pendingPrompt = nil
+                                snoozeCount = 0
                                 snoozeUntil = nil
+                                dismissLinkedMeerkat()
                                 onTakeBreak()
                             }
                             .disabled(!canStartBreak)
                             Button("もう少し後で") {
                                 pendingPrompt = nil
+                                snoozeCount += 1
                                 snoozeUntil = now.addingTimeInterval(30)
+                                dismissLinkedMeerkat()
                             }
                         }
                     }
@@ -129,6 +141,9 @@ struct NotificationDemoView: View {
                     pendingPrompt = newPrompt
                 }
             }
+            .onChange(of: prompt) { _, newPrompt in
+                synchronizeMeerkat(with: newPrompt)
+            }
             .onChange(of: snoozing) { wasSnoozing, isSnoozing in
                 guard wasSnoozing, !isSnoozing, manualPrompt == nil else { return }
                 pendingPrompt = automaticPrompt
@@ -137,8 +152,12 @@ struct NotificationDemoView: View {
                 guard !canStart else { return }
                 manualPrompt = nil
                 pendingPrompt = nil
+                snoozeCount = 0
                 snoozeUntil = nil
+                dismissLinkedMeerkat()
             }
+            .onAppear { synchronizeMeerkat(with: prompt) }
+            .onDisappear { dismissLinkedMeerkat() }
         }
     }
 
@@ -161,6 +180,27 @@ struct NotificationDemoView: View {
         case (true, .medium, .health), (true, .high, _):
             return .strong
         }
+    }
+
+    private func synchronizeMeerkat(with prompt: DemoPrompt?) {
+        guard let prompt else {
+            dismissLinkedMeerkat()
+            return
+        }
+        let level: RestAlertLevel
+        if snoozeCount >= snoozesBeforeUrgentLevel {
+            level = .urgent
+        } else {
+            level = prompt == .subtle ? .gentle : .concerned
+        }
+        meerkatOverlay.showPersistent(level)
+        ownsMeerkatOverlay = true
+    }
+
+    private func dismissLinkedMeerkat() {
+        guard ownsMeerkatOverlay else { return }
+        meerkatOverlay.dismiss()
+        ownsMeerkatOverlay = false
     }
 }
 #endif
