@@ -244,6 +244,7 @@ final class MeasurementController: ObservableObject {
         var workStart: Date? = record.startedAt
         var totalWorkSeconds: TimeInterval = 0
         var longestWorkSeconds: TimeInterval = 0
+        var workIntervalCount = 0
         var proximitySampleCount = 0
         var averageProximityRatio = 0.0
         var maxProximityRatio = 0.0
@@ -258,6 +259,7 @@ final class MeasurementController: ObservableObject {
             case .breakStarted:
                 if let start = workStart {
                     let duration = max(0, event.occurredAt.timeIntervalSince(start))
+                    if duration > 0 { workIntervalCount += 1 }
                     totalWorkSeconds += duration
                     longestWorkSeconds = max(longestWorkSeconds, duration)
                     workStart = nil
@@ -270,6 +272,7 @@ final class MeasurementController: ObservableObject {
         }
         if let start = workStart {
             let duration = max(0, endedAt.timeIntervalSince(start))
+            if duration > 0 { workIntervalCount += 1 }
             totalWorkSeconds += duration
             longestWorkSeconds = max(longestWorkSeconds, duration)
         }
@@ -291,10 +294,18 @@ final class MeasurementController: ObservableObject {
             "dayKey": formatter.string(from: record.startedAt),
             "blinkCount": blinkCount,
             "totalWorkSeconds": Int(totalWorkSeconds),
+            "workIntervalCount": workIntervalCount,
             "longestContinuousWorkSeconds": Int(longestWorkSeconds),
             "schemaVersion": 1,
             "isTest": false,
         ]
+        summary["buckets"] = BlinkTimeBucket.collect(from: record, through: endedAt).map { bucket in
+            [
+                "startedAt": Timestamp(date: bucket.startedAt),
+                "blinkCount": bucket.blinkCount,
+                "measuredSeconds": bucket.measuredSeconds,
+            ] as [String: Any]
+        }
         if proximitySampleCount > 0 {
             summary["proximity"] = [
                 "sampleCount": proximitySampleCount,

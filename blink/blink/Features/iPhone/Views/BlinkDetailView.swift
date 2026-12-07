@@ -1,10 +1,19 @@
 import SwiftUI
 import Charts
+import FirebaseAuth
+import FirebaseCore
 
 struct BlinkDetailView: View {
     @ObservedObject var store: iPhoneStore
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPeriod: ReportPeriod = .day
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedDay: Date?
+    @State private var chartScrollPosition = Calendar.current.startOfDay(for: .now)
+    @State private var positionedDay: Date?
+    private let visibleChartSeconds: TimeInterval = 4 * 60 * 60
+    @State private var dailyReport: DailyBlinkReport?
+    @State private var dailyMessage = "記録を読み込み中…"
 
     var body: some View {
         ScrollView {
@@ -32,9 +41,13 @@ struct BlinkDetailView: View {
                         Text("瞬き")
                             .font(.title2.bold())
                             .foregroundStyle(iPhoneTheme.textPrimary)
-                        Text(periodSubtitle)
-                            .font(.caption)
-                            .foregroundStyle(iPhoneTheme.textSecondary)
+                        if selectedPeriod == .day {
+                            dayNavigation
+                        } else {
+                            Text(periodSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(iPhoneTheme.textSecondary)
+                        }
                     }
                     Spacer()
                     periodSelector
@@ -72,15 +85,14 @@ struct BlinkDetailView: View {
                             .font(.subheadline.bold())
                             .foregroundStyle(iPhoneTheme.textPrimary)
                         if selectedPeriod == .day {
-                            Text("10:00–11:00 ・ 15分平均")
+                            Text("15分ごとの平均 ・ 横にスクロール")
                                 .font(.caption)
                                 .foregroundStyle(iPhoneTheme.textSecondary)
                         }
                     }
 
                     // グラフ本体
-                    chartView
-                        .frame(height: 190)
+                    chartView.frame(height: 190)
 
                     Text(footnoteText)
                         .font(.caption2)
@@ -96,10 +108,10 @@ struct BlinkDetailView: View {
                         Text("🐵")
                             .font(.system(size: 36))
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(store.alertTimeText) \(store.alertTitle)")
+                            Text(isToday ? "今日の計測" : "この日の計測")
                                 .font(.subheadline.bold())
                                 .foregroundStyle(iPhoneTheme.textPrimary)
-                            Text(store.alertDetailText)
+                            Text(dailyMessage)
                                 .font(.caption)
                                 .foregroundStyle(iPhoneTheme.textSecondary)
                         }
@@ -126,7 +138,7 @@ struct BlinkDetailView: View {
                     .iPhoneCard(backgroundColor: iPhoneTheme.softPurple, cornerRadius: 20)
                 }
 
-                Text("サンプルデータ・診断値ではありません")
+                Text(selectedPeriod == .day ? "計測値は診断に使用できません" : "サンプルデータ・診断値ではありません")
                     .font(.caption2)
                     .foregroundStyle(iPhoneTheme.textSecondary)
                     .padding(.leading, 4)
@@ -136,9 +148,116 @@ struct BlinkDetailView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        .task(id: dayLoadDate) {
+            guard let day = dayLoadDate else { return }
+            await loadDailyReport(on: day)
+        }
+        .refreshable {
+            guard let day = dayLoadDate else { return }
+            await loadDailyReport(on: day)
+        }
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
         #endif
+    }
+
+    private var displayedDay: Date {
+        selectedDay ?? Calendar.current.startOfDay(for: .now)
+    }
+
+    private var isToday: Bool {
+        Calendar.current.isDateInToday(displayedDay)
+    }
+
+    private var dayLoadDate: Date? {
+        scenePhase == .active && selectedPeriod == .day ? displayedDay : nil
+    }
+
+    private var dayNavigation: some View {
+        HStack(spacing: 2) {
+            dayButton(by: -1, icon: "chevron.left", label: "前日")
+            Text(periodSubtitle)
+                .font(.caption)
+                .foregroundStyle(iPhoneTheme.textSecondary)
+                .fixedSize()
+            dayButton(by: 1, icon: "chevron.right", label: "翌日")
+                .disabled(isToday)
+        }
+    }
+
+    private func dayButton(by offset: Int, icon: String, label: String) -> some View {
+        Button {
+            moveDay(by: offset)
+        } label: {
+            Image(systemName: icon)
+                .font(.caption2.weight(.semibold))
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(offset > 0 && isToday ? iPhoneTheme.textSecondary.opacity(0.35) : iPhoneTheme.textSecondary)
+        .accessibilityLabel(label)
+    }
+
+    private var dayChartDomain: ClosedRange<Date> {
+        let start = displayedDay
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start)
+            ?? start.addingTimeInterval(24 * 60 * 60)
+        return start...end
+    }
+
+    private func moveDay(by offset: Int) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        guard let next = calendar.date(byAdding: .day, value: offset, to: displayedDay),
+              next <= today else { return }
+        dailyReport = nil
+        dailyMessage = "記録を読み込み中…"
+        chartScrollPosition = next
+        positionedDay = nil
+        selectedDay = next == today ? nil : next
+    }
+
+    private var dayChartPoints: [(date: Date, rate: Double, series: Int)] {
+        var points: [(date: Date, rate: Double, series: Int)] = []
+        for bucket in dailyReport?.chartBuckets ?? [] {
+            guard let rate = bucket.rate else { continue }
+            let previous = points.last
+            let contiguous = previous.map { bucket.startedAt.timeIntervalSince($0.date) == BlinkTimeBucket.duration } ?? false
+            let series = (previous?.series ?? 0) + (contiguous ? 0 : 1)
+            points.append((bucket.startedAt, rate, series))
+        }
+        return points
+    }
+
+    private func rateText(_ value: Double?) -> String {
+        value?.formatted(.number.precision(.fractionLength(0...1))) ?? "—"
+    }
+
+    private func loadDailyReport(on day: Date) async {
+        dailyReport = nil
+        dailyMessage = "記録を読み込み中…"
+        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
+            dailyMessage = "同期アカウントでログインしてください。"
+            return
+        }
+        do {
+            let report = try await DailyBlinkReport.load(for: uid, on: day)
+            guard !Task.isCancelled, dayLoadDate == day, Auth.auth().currentUser?.uid == uid else { return }
+            dailyReport = report
+            let chartBuckets = report.chartBuckets
+            if positionedDay != day, let lastBucket = chartBuckets.last {
+                let end = lastBucket.startedAt.addingTimeInterval(BlinkTimeBucket.duration)
+                chartScrollPosition = max(day, end.addingTimeInterval(-visibleChartSeconds))
+                positionedDay = day
+            }
+            dailyMessage = chartBuckets.isEmpty
+                ? "1分以上計測できた枠がありません。"
+                : "\(chartBuckets.count)枠に計測記録があります。"
+        } catch {
+            guard !Task.isCancelled, dayLoadDate == day, Auth.auth().currentUser?.uid == uid else { return }
+            dailyMessage = "記録を読み込めませんでした。下に引いて再読み込みできます。"
+        }
     }
 
     // MARK: - 期間切替セグメント
@@ -181,35 +300,33 @@ struct BlinkDetailView: View {
                             .foregroundStyle(iPhoneTheme.textSecondary)
                     }
 
-                ForEach(store.dayBlinkPoints) { item in
-                    if let val = item.value {
-                        LineMark(
-                            x: .value("時刻", item.label),
-                            y: .value("回数", val)
-                        )
-                        .foregroundStyle(iPhoneTheme.accentPurple)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5))
+                ForEach(Array(dayChartPoints.enumerated()), id: \.offset) { entry in
+                    let point = entry.element
+                    LineMark(
+                        x: .value("時刻", point.date),
+                        y: .value("回/分", point.rate),
+                        series: .value("計測区間", point.series)
+                    )
+                    .foregroundStyle(iPhoneTheme.accentPurple)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5))
 
-                        PointMark(
-                            x: .value("時刻", item.label),
-                            y: .value("回数", val)
-                        )
-                        .foregroundStyle(item.isAlert ? iPhoneTheme.accentPink : iPhoneTheme.accentPurple)
-                        .symbolSize(item.isAlert ? 90 : 40)
-                        .annotation(position: .top) {
-                            if item.isAlert {
-                                Text("!")
-                                    .font(.headline.bold())
-                                    .foregroundStyle(iPhoneTheme.accentPink)
-                            }
-                        }
-                    }
+                    PointMark(x: .value("時刻", point.date), y: .value("回/分", point.rate))
+                        .foregroundStyle(iPhoneTheme.accentPurple)
+                        .symbolSize(40)
                 }
             }
-            .chartYScale(domain: 0...20)
-            .chartYAxis {
-                AxisMarks(position: .leading, values: [0, 10, 20])
+            .chartXScale(domain: dayChartDomain)
+            .chartScrollableAxes(.horizontal)
+            .chartXVisibleDomain(length: visibleChartSeconds)
+            .chartScrollPosition(x: $chartScrollPosition)
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .hour)) {
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                }
             }
+            .chartYScale(domain: 0...max(20, (dayChartPoints.map(\.rate).max() ?? 0).rounded(.up)))
+            .chartYAxis { AxisMarks(position: .leading) }
 
         case .week, .month, .year:
             let points = currentBarPoints
@@ -251,7 +368,7 @@ struct BlinkDetailView: View {
 
     private var periodSubtitle: String {
         switch selectedPeriod {
-        case .day: return "12月6日"
+        case .day: return displayedDay.formatted(.dateTime.month().day())
         case .week: return "11/30–12/6"
         case .month: return "11/7–12/6"
         case .year: return "2026年"
@@ -260,7 +377,7 @@ struct BlinkDetailView: View {
 
     private var averageLabel: String {
         switch selectedPeriod {
-        case .day: return "今日の平均"
+        case .day: return isToday ? "今日の平均" : "この日の平均"
         case .week: return "週平均"
         case .month: return "月平均"
         case .year: return "年平均"
@@ -269,7 +386,7 @@ struct BlinkDetailView: View {
 
     private var averageValueText: String {
         switch selectedPeriod {
-        case .day: return "\(store.currentBlinkRate)"
+        case .day: return rateText(dailyReport?.averageRate)
         case .week: return "14.2"
         case .month: return "13.6"
         case .year: return "13.7"
@@ -278,7 +395,9 @@ struct BlinkDetailView: View {
 
     private var diffHeaderText: String {
         switch selectedPeriod {
-        case .day: return "+3 回/分"
+        case .day:
+            guard let today = dailyReport?.averageRate, let yesterday = dailyReport?.previousDayRate else { return "—" }
+            return (today - yesterday).formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0...1))) + " 回/分"
         case .week: return "+0.8 回/分"
         case .month: return "+0.6 回/分"
         case .year: return "+0.9 回/分"
@@ -287,7 +406,7 @@ struct BlinkDetailView: View {
 
     private var previousPeriodText: String {
         switch selectedPeriod {
-        case .day: return "前回 14 回/分"
+        case .day: return (isToday ? "昨日 " : "前日 ") + rateText(dailyReport?.previousDayRate) + " 回/分"
         case .week: return "前週 13.4 回/分"
         case .month: return "前の30日 13.0 回/分"
         case .year: return "前年 12.8 回/分"

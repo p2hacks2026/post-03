@@ -39,7 +39,7 @@ struct iPhoneRootView: View {
                     HomeView(store: store, history: history)
                 case .report:
                     NavigationStack {
-                        ReportView(store: store, history: history, selectedTab: $selectedTab)
+                        ReportView(store: store, selectedTab: $selectedTab)
                     }
                 case .settings:
                     SettingsView(store: store, selectedTab: $selectedTab)
