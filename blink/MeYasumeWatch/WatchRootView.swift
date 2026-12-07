@@ -25,18 +25,9 @@ struct WatchRootView: View {
                     .transition(.opacity)
             }
         }
+        .foregroundStyle(WatchPalette.text)
         .animation(.smooth(duration: 0.45), value: isBreakSuggested)
         .animation(.smooth(duration: 0.45), value: isResting)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    withAnimation { isBreakSuggested.toggle() }
-                } label: {
-                    Image(systemName: "bell.badge")
-                }
-                .accessibilityLabel("休憩通知をプレビュー")
-            }
-        }
     }
 
     private var monitoringContent: some View {
@@ -52,8 +43,8 @@ struct WatchRootView: View {
                 .foregroundStyle(.secondary)
 
             WatchMeerkatView(color: meerkatColor, pose: .face)
-                .frame(width: 174, height: 128)
-                .offset(y: 17)
+                .frame(width: 142, height: 94)
+                .offset(y: 3)
                 .accessibilityLabel("見守っているミーアキャット")
         }
         .padding(.horizontal, 8)
@@ -116,9 +107,14 @@ struct WatchRootView: View {
         HStack {
             Text("Me-yasume")
             Spacer()
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                Text(context.date, format: .dateTime.hour().minute())
+            Button {
+                withAnimation { isBreakSuggested.toggle() }
+            } label: {
+                Image(systemName: "bell.badge")
+                    .font(.caption)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("休憩通知をプレビュー")
         }
         .font(.system(.caption2, design: .rounded, weight: .bold))
     }
