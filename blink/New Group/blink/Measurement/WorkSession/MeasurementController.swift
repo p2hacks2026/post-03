@@ -1,0 +1,277 @@
+// Macの計測、休憩、保存を管理する。画面を閉じてもアプリが動いている間は計測を続ける。
+#if os(macOS)
+import AppKit
+import AVFoundation
+import Combine
+import Foundation
+
+@MainActor
+final class MeasurementController: ObservableObject {
+    @Published private(set) var capture: CameraCapture?
+    @Published private(set) var eyeDetection: MediaPipeBlinkResult?
+    @Published private(set) var proximity = ProximityDetector()
+    @Published private(set) var frameCount = 0
+    @Published private(set) var blinkCount = 0
+    @Published private(set) var secondsSinceLastInput = 0
+    @Published private(set) var hasDetectedInputSinceStart = false
+    @Published private(set) var latestRecord: MeasurementSession?
+    @Published private(set) var storageError: String?
+    @Published private(set) var status = "停止中"
+    @Published private(set) var isChanging = false
+
+    private var session: MeasurementSession?
+    private var runID: UUID?
+    private var runBlinkCount = 0
+    private var lastProximitySampleTime: TimeInterval?
+    private let proximitySampleInterval: TimeInterval = 5
+    private var isTracking = false
+    private var inputActivityTracker = InputActivityTracker()
+    private var inputActivityTask: Task<Void, Never>?
+    private var workStartedAt: ContinuousClock.Instant?
+    private var previousWorkDuration: Duration = .zero
+    private var checkpoint: Task<Void, Never>?
+    private let store = MeasurementStore()
+
+    var hasSession: Bool { session != nil }
+    var isOnBreak: Bool { hasSession && workStartedAt == nil }
+    var canEvaluateAutomaticNotifications: Bool {
+        hasSession && workStartedAt != nil
+    }
+    var workSeconds: Int {
+        let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
+        return Int(duration.components.seconds)
+    }
+
+    func loadLatest() async {
+        do {
+            let record = try await store.latest()
+            if latestRecord == nil { latestRecord = record }
+        } catch {
+            storageError = "記録を読み込めませんでした：\(error.localizedDescription)"
+        }
+    }
+
+    func start() {
+        guard !hasSession, !isChanging else { return }
+        blinkCount = 0
+        lastProximitySampleTime = nil
+        frameCount = 0
+        previousWorkDuration = .zero
+        startCapture()
+    }
+
+    func recalibrateProximity() {
+        proximity = ProximityDetector()
+    }
+
+    func resume() {
+        guard isOnBreak, !isChanging else { return }
+        startCapture()
+    }
+
+    func takeBreak() {
+        guard let start = workStartedAt, !isChanging else { return }
+        previousWorkDuration = start.duration(to: .now)
+        workStartedAt = nil
+        session?.events.append(.init(occurredAt: .now, kind: .breakStarted))
+        finishCapture(endingSession: false)
+    }
+
+    func stop() {
+        guard hasSession, !isChanging else { return }
+        let now = Date()
+        if let workStartedAt {
+            previousWorkDuration = workStartedAt.duration(to: .now)
+        } else {
+            session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+        }
+        workStartedAt = nil
+        session?.endedAt = now
+        finishCapture(endingSession: true)
+    }
+
+    private func authorizeCamera() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            // メニューバーから開始したときも、許可ダイアログを前面で確認できるようにする。
+            NSApp.activate()
+            return await AVCaptureDevice.requestAccess(for: .video)
+        case .denied, .restricted:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    private func startCapture() {
+        isChanging = true
+        status = "カメラの許可を確認中"
+        Task {
+            defer { isChanging = false }
+            guard await authorizeCamera() else {
+                status = "システム設定でカメラを許可してください"
+                return
+            }
+
+            // 再開時は新しい解析器を使い、休憩前後を1回の瞬きとして扱わない。
+            let detector = MediaPipeBlinkDetector()
+            let id = detector.id
+            let priorFrames = frameCount
+            let camera = CameraCapture(
+                onFrameCount: { [weak self] count in
+                    Task { @MainActor in
+                        guard self?.runID == id else { return }
+                        self?.frameCount = priorFrames + count
+                    }
+                },
+                onFrame: { [weak self] frame in
+                    let receivedAt = Date()
+                    detector.submit(frame) { [weak self] result in
+                        Task { @MainActor in
+                            guard self?.runID == id else { return }
+                            self?.recordResult(result, at: receivedAt)
+                        }
+                    }
+                },
+                onFaceWidth: { [weak self] width, time in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.runID == id else { return }
+                        self.recordProximity(faceWidth: width, at: time)
+                    }
+                }
+            )
+            status = "カメラを起動中"
+            guard await camera.start() else {
+                status = "カメラを開始できませんでした"
+                return
+            }
+
+            let now = Date()
+            if hasSession {
+                session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+            } else {
+                session = MeasurementSession(id: id, startedAt: now, timeZoneID: TimeZone.current.identifier)
+            }
+            recalibrateProximity()
+            runBlinkCount = 0
+            isTracking = false
+            eyeDetection = nil
+            runID = id
+            capture = camera
+            workStartedAt = .now
+            startInputActivityTracking()
+            status = "計測中"
+            startCheckpointing()
+        }
+    }
+
+    private func finishCapture(endingSession: Bool) {
+        stopInputActivityTracking()
+        isChanging = true
+        status = endingSession ? "保存中" : "休憩中"
+        let camera = capture
+        let pendingCheckpoint = checkpoint
+        let record = session
+        capture = nil
+        runID = nil
+        eyeDetection = nil
+        checkpoint = nil
+        pendingCheckpoint?.cancel()
+
+        Task {
+            await camera?.stop()
+            // 保存中の途中記録が、休憩または終了を含む記録を上書きしないようにする。
+            await pendingCheckpoint?.value
+            if let record, await save(record) { latestRecord = record }
+            if endingSession {
+                session = nil
+                status = "停止中"
+            }
+            isChanging = false
+        }
+    }
+
+    private func startInputActivityTracking() {
+        stopInputActivityTracking()
+        inputActivityTracker.start()
+        secondsSinceLastInput = 0
+        hasDetectedInputSinceStart = false
+        inputActivityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let seconds = self.inputActivityTracker.secondsSinceLastInput()
+                if self.secondsSinceLastInput != seconds {
+                    self.secondsSinceLastInput = seconds
+                }
+                self.hasDetectedInputSinceStart = self.inputActivityTracker.hasDetectedInputSinceStart
+                do {
+                    try await Task.sleep(for: .milliseconds(200))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopInputActivityTracking() {
+        inputActivityTask?.cancel()
+        inputActivityTask = nil
+        inputActivityTracker = InputActivityTracker()
+        secondsSinceLastInput = 0
+        hasDetectedInputSinceStart = false
+    }
+
+    private func recordProximity(faceWidth: Double?, at time: TimeInterval) {
+        proximity.update(faceWidth: faceWidth, at: time)
+        guard let ratio = proximity.ratio, ratio.isFinite, ratio > 0 else { return }
+        if let lastProximitySampleTime, time - lastProximitySampleTime < proximitySampleInterval {
+            return
+        }
+
+        lastProximitySampleTime = time
+        session?.events.append(.init(occurredAt: .now, kind: .proximitySample, proximityRatio: ratio))
+    }
+
+    private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {
+        eyeDetection = result
+        let tracking = result?.contours.count == 2
+        if tracking != isTracking {
+            session?.events.append(.init(occurredAt: time, kind: tracking ? .trackingRestored : .trackingLost))
+            isTracking = tracking
+        }
+
+        if let count = result?.count, count > runBlinkCount {
+            blinkCount += count - runBlinkCount
+            runBlinkCount = count
+            // 応答が欠けた場合、時刻が特定できる最新の瞬きだけを記録する。
+            session?.events.append(.init(occurredAt: time, kind: .blink))
+        }
+    }
+
+    private func startCheckpointing() {
+        checkpoint = Task { [weak self] in
+            while !Task.isCancelled, let record = self?.session {
+                _ = await self?.save(record)
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func save(_ record: MeasurementSession) async -> Bool {
+        do {
+            try await store.save(record)
+            storageError = nil
+            return true
+        } catch {
+            storageError = "記録を保存できませんでした：\(error.localizedDescription)"
+            return false
+        }
+    }
+}
+#endif
