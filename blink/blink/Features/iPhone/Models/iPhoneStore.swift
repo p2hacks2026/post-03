@@ -82,21 +82,6 @@ final class iPhoneStore: ObservableObject {
         }
     }()
 
-    @Published var yearBlinkPoints: [MetricPoint] = [
-        MetricPoint(label: "1月", value: 12.5),
-        MetricPoint(label: "2月", value: 13.0),
-        MetricPoint(label: "3月", value: nil),
-        MetricPoint(label: "4月", value: 12.8),
-        MetricPoint(label: "5月", value: 13.4),
-        MetricPoint(label: "6月", value: 14.0),
-        MetricPoint(label: "7月", value: 13.9),
-        MetricPoint(label: "8月", value: 14.3),
-        MetricPoint(label: "9月", value: 13.7),
-        MetricPoint(label: "10月", value: 14.5),
-        MetricPoint(label: "11月", value: 13.4),
-        MetricPoint(label: "12月", value: 14.2, isHighlighted: true)
-    ]
-
     // MARK: - 設定画面用データ
     @Published var selectedCharacterName: String = "ブラウン"
     @Published var notificationIntervalText: String = "20分ごと"

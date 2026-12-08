@@ -2,12 +2,12 @@ import FirebaseFirestore
 import Foundation
 
 enum BlinkReportData {
-    static func sessions(for uid: String, endingAfter start: Date) async throws -> [[String: Any]] {
+    static func sessions(for uid: String, endingAfter start: Date, serverOnly: Bool = false) async throws -> [[String: Any]] {
         let snapshot = try await Firestore.firestore()
             .collection("users").document(uid)
             .collection("sessionSummaries")
             .whereField("endedAt", isGreaterThan: Timestamp(date: start))
-            .getDocuments()
+            .getDocuments(source: serverOnly ? .server : .default)
         return snapshot.documents.map { $0.data() }.filter { $0["isTest"] as? Bool != true }
     }
 

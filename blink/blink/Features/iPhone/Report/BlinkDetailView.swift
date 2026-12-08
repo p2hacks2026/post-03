@@ -22,6 +22,8 @@ struct BlinkDetailView: View {
     @State private var weeklyStatus = "記録を読み込み中…"
     @State private var monthsBack = 0
     @State private var yearsBack = 0
+    @State private var yearlyReport: YearlyBlinkReport?
+    @State private var yearlyStatus = "記録を読み込み中…"
     @State private var monthlyReport: BlinkPeriodReport?
     @State private var monthlyStatus = "記録を読み込み中…"
     @State private var dailyReport: DailyBlinkReport?
@@ -137,7 +139,7 @@ struct BlinkDetailView: View {
                             Text("記録あり")
                                 .font(.subheadline.bold())
                                 .foregroundStyle(iPhoneTheme.textPrimary)
-                            Text(selectedPeriod == .week ? weeklyStatus : selectedPeriod == .month ? monthlyStatus : "記録のない期間は集計しません")
+                            Text(selectedPeriod == .week ? weeklyStatus : selectedPeriod == .month ? monthlyStatus : yearlyStatus)
                                 .font(.caption2)
                                 .foregroundStyle(iPhoneTheme.textSecondary)
                         }
@@ -150,7 +152,7 @@ struct BlinkDetailView: View {
                     .iPhoneCard(backgroundColor: iPhoneTheme.softPurple, cornerRadius: 20)
                 }
 
-                Text(selectedPeriod == .year ? "サンプルデータ・診断値ではありません" : "計測値は診断に使用できません")
+                Text("計測値は診断に使用できません")
                     .font(.caption2)
                     .foregroundStyle(iPhoneTheme.textSecondary)
                     .padding(.leading, 4)
@@ -174,8 +176,13 @@ struct BlinkDetailView: View {
         .task(id: monthLoadRange) {
             if let range = monthLoadRange { await loadMonthlyReport(in: range) }
         }
+        .task(id: yearLoadDate) {
+            if let year = yearLoadDate { await loadYearlyReport(for: year) }
+        }
         .refreshable {
-            if let range = monthLoadRange {
+            if let year = yearLoadDate {
+                await loadYearlyReport(for: year, refresh: true)
+            } else if let range = monthLoadRange {
                 await loadMonthlyReport(in: range)
             } else if let range = weekLoadRange {
                 await loadWeeklyReport(in: range)
@@ -292,6 +299,34 @@ struct BlinkDetailView: View {
         }
     }
 
+    private var displayedYearStart: Date {
+        let calendar = Calendar.current
+        let start = calendar.dateInterval(of: .year, for: .now)?.start ?? weekToday
+        return calendar.date(byAdding: .year, value: -yearsBack, to: start) ?? start
+    }
+
+    private var yearLoadDate: Date? {
+        scenePhase == .active && selectedPeriod == .year ? displayedYearStart : nil
+    }
+
+    private func loadYearlyReport(for year: Date, refresh: Bool = false) async {
+        yearlyReport = nil
+        yearlyStatus = "記録を読み込み中…"
+        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
+            yearlyStatus = "同期アカウントでログインしてください。"
+            return
+        }
+        do {
+            let report = try await YearlyBlinkReport.load(for: uid, yearStart: year, today: weekToday, refresh: refresh)
+            guard !Task.isCancelled, yearLoadDate == year, Auth.auth().currentUser?.uid == uid else { return }
+            yearlyReport = report
+            yearlyStatus = "記録のない月は集計しません。"
+        } catch {
+            guard !Task.isCancelled, yearLoadDate == year, Auth.auth().currentUser?.uid == uid else { return }
+            yearlyStatus = "読み込めませんでした。下に引いて再試行できます。"
+        }
+    }
+
     private var displayedDay: Date {
         selectedDay ?? Calendar.current.startOfDay(for: .now)
     }
@@ -373,6 +408,8 @@ struct BlinkDetailView: View {
             monthlyStatus = "記録を読み込み中…"
             monthsBack = max(0, monthsBack - offset)
         case .year:
+            yearlyReport = nil
+            yearlyStatus = "記録を読み込み中…"
             yearsBack = max(0, yearsBack - offset)
         }
     }
@@ -487,32 +524,41 @@ struct BlinkDetailView: View {
             }
 
         case .year:
-            let points = yearsBack == 0 ? store.yearBlinkPoints : []
-            let refValue = 12.8
+            let rates = yearlyReport?.months.map { $0?.rate } ?? []
+            let months = Array(1...12)
+            let currentMonth = Calendar.current.component(.month, from: .now)
+            let upper = max(20, (rates.compactMap { $0 } + [yearlyReport?.previousAverage ?? 0]).max()?.rounded(.up) ?? 0)
             Chart {
-                ForEach(points) { item in
-                    BarMark(
-                        x: .value("期間", item.label),
-                        y: .value("回数", item.value ?? 0)
-                    )
-                    .foregroundStyle(
-                        item.isHighlighted
-                        ? iPhoneTheme.accentPurple
-                        : iPhoneTheme.barLightPurple
-                    )
-                    .cornerRadius(selectedPeriod == .month ? 3 : 6)
+                ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
+                    if let rate {
+                        let color = yearsBack == 0 && index + 1 == currentMonth
+                            ? iPhoneTheme.accentPurple : iPhoneTheme.barLightPurple
+                        if rate == 0 {
+                            PointMark(x: .value("月", index + 1), y: .value("回/分", rate))
+                                .foregroundStyle(color)
+                        } else {
+                            BarMark(x: .value("月", index + 1), y: .value("回/分", rate))
+                                .foregroundStyle(color)
+                                .cornerRadius(6)
+                        }
+                    }
                 }
-
-                if yearsBack == 0 {
-                    RuleMark(y: .value("前回平均", refValue))
+                if let reference = yearlyReport?.previousAverage {
+                    RuleMark(y: .value("前年平均", reference))
                         .foregroundStyle(Color.gray.opacity(0.7))
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                 }
             }
-            .chartYScale(domain: 0...20)
-            .chartYAxis {
-                AxisMarks(position: .leading, values: [0, 10, 20])
+            .chartXScale(domain: 0.5...12.5)
+            .chartXAxis {
+                AxisMarks(values: months) { axis in
+                    if let month = axis.as(Int.self) {
+                        AxisValueLabel { Text("\(month)月") }
+                    }
+                }
             }
+            .chartYScale(domain: 0...upper)
+            .chartYAxis { AxisMarks(position: .leading) }
         }
     }
 
@@ -619,7 +665,7 @@ struct BlinkDetailView: View {
         case .day: return rateText(dailyReport?.averageRate)
         case .week: return rateText(weekAverage)
         case .month: return rateText(monthAverage)
-        case .year: return yearsBack == 0 ? "13.7" : "—"
+        case .year: return rateText(yearlyReport?.average)
         }
     }
 
@@ -634,7 +680,9 @@ struct BlinkDetailView: View {
         case .month:
             return SessionHistory.Change(latest: monthAverage, previous: previousMonthAverage,
                                          unit: "回/分", digits: 1).signedText
-        case .year: return yearsBack == 0 ? "+0.9 回/分" : "—"
+        case .year:
+            return SessionHistory.Change(latest: yearlyReport?.average, previous: yearlyReport?.previousAverage,
+                                         unit: "回/分", digits: 1).signedText
         }
     }
 
@@ -643,7 +691,7 @@ struct BlinkDetailView: View {
         case .day: return (isToday ? "昨日 " : "前日 ") + rateText(dailyReport?.previousDayRate) + " 回/分"
         case .week: return "前の7日間 " + rateText(previousWeekAverage) + " 回/分"
         case .month: return "前月 " + rateText(previousMonthAverage) + " 回/分"
-        case .year: return yearsBack == 0 ? "前年 12.8 回/分" : "—"
+        case .year: return "前年 " + rateText(yearlyReport?.previousAverage) + " 回/分"
         }
     }
 
@@ -660,7 +708,7 @@ struct BlinkDetailView: View {
         case .day: return "点線：通知の目安（暫定）"
         case .week: return previousWeekAverage == nil ? "左右にスライドして週を移動" : "点線：前の7日間の平均 ・ 左右にスライド"
         case .month: return previousMonthAverage == nil ? "" : "点線：前月の平均"
-        case .year: return yearsBack == 0 ? "点線：前年の平均" : "過去の年のデータは未対応です"
+        case .year: return yearlyReport?.previousAverage == nil ? "" : "点線：前年の平均"
         }
     }
 
@@ -671,7 +719,7 @@ struct BlinkDetailView: View {
         case .month:
             guard let report = monthlyReport, let range = displayedMonthRange else { return "—" }
             return "\(report.days.filter { range.contains($0.date) && $0.rate != nil }.count) / \(monthDayCount)日"
-        case .year: return yearsBack == 0 ? "11 / 12か月" : "—"
+        case .year: return yearlyReport.map { "\($0.recordedCount) / 12か月" } ?? "—"
         }
     }
 }
