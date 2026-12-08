@@ -18,8 +18,11 @@ struct BlinkDetailView: View {
     @State private var isSlidingWeek = false
     @State private var oldestWeekPage = -3
     @State private var weeklyReportUID: String?
-    @State private var weeklyReport: WeeklyBlinkReport?
+    @State private var weeklyReport: BlinkPeriodReport?
     @State private var weeklyStatus = "記録を読み込み中…"
+    @State private var monthsBack = 0
+    @State private var monthlyReport: BlinkPeriodReport?
+    @State private var monthlyStatus = "記録を読み込み中…"
     @State private var dailyReport: DailyBlinkReport?
     @State private var dailyMessage = "記録を読み込み中…"
 
@@ -51,6 +54,8 @@ struct BlinkDetailView: View {
                             .foregroundStyle(iPhoneTheme.textPrimary)
                         if selectedPeriod == .day {
                             dayNavigation
+                        } else if selectedPeriod == .month {
+                            monthNavigation
                         } else {
                             Text(periodSubtitle)
                                 .font(.caption)
@@ -133,7 +138,7 @@ struct BlinkDetailView: View {
                             Text("記録あり")
                                 .font(.subheadline.bold())
                                 .foregroundStyle(iPhoneTheme.textPrimary)
-                            Text(selectedPeriod == .week ? weeklyStatus : "記録のない期間は集計しません")
+                            Text(selectedPeriod == .week ? weeklyStatus : selectedPeriod == .month ? monthlyStatus : "記録のない期間は集計しません")
                                 .font(.caption2)
                                 .foregroundStyle(iPhoneTheme.textSecondary)
                         }
@@ -146,7 +151,7 @@ struct BlinkDetailView: View {
                     .iPhoneCard(backgroundColor: iPhoneTheme.softPurple, cornerRadius: 20)
                 }
 
-                Text((selectedPeriod == .day || selectedPeriod == .week) ? "計測値は診断に使用できません" : "サンプルデータ・診断値ではありません")
+                Text(selectedPeriod == .year ? "サンプルデータ・診断値ではありません" : "計測値は診断に使用できません")
                     .font(.caption2)
                     .foregroundStyle(iPhoneTheme.textSecondary)
                     .padding(.leading, 4)
@@ -167,8 +172,13 @@ struct BlinkDetailView: View {
             guard selectedPeriod == .week, page == oldestWeekPage else { return }
             oldestWeekPage -= 4
         }
+        .task(id: monthLoadRange) {
+            if let range = monthLoadRange { await loadMonthlyReport(in: range) }
+        }
         .refreshable {
-            if let range = weekLoadRange {
+            if let range = monthLoadRange {
+                await loadMonthlyReport(in: range)
+            } else if let range = weekLoadRange {
                 await loadWeeklyReport(in: range)
             } else if let day = dayLoadDate {
                 await loadDailyReport(on: day)
@@ -188,7 +198,10 @@ struct BlinkDetailView: View {
     private var visibleWeek: Range<Date> { weekRange(for: weekPage) }
 
     private func weekRange(for page: Int) -> Range<Date> {
-        let start = weekDate(7 * page - 6, from: weekToday)
+        let today = weekToday
+        let weekday = Calendar.current.component(.weekday, from: today)
+        let daysSinceMonday = (weekday + 5) % 7
+        let start = weekDate(7 * page - daysSinceMonday, from: today)
         return start..<weekDate(7, from: start)
     }
 
@@ -202,7 +215,7 @@ struct BlinkDetailView: View {
     private var weekLoadRange: Range<Date>? {
         guard scenePhase == .active, selectedPeriod == .week else { return nil }
         let oldest = weekRange(for: oldestWeekPage).lowerBound
-        return weekDate(-7, from: oldest)..<weekRange(for: 0).upperBound
+        return weekDate(-7, from: oldest)..<weekDate(1, from: weekToday)
     }
 
     private func loadWeeklyReport(in range: Range<Date>) async {
@@ -219,13 +232,92 @@ struct BlinkDetailView: View {
         }
         weeklyStatus = "記録を読み込み中…"
         do {
-            let report = try await WeeklyBlinkReport.load(for: uid, from: range.lowerBound, until: range.upperBound)
+            let report = try await BlinkPeriodReport.load(for: uid, from: range.lowerBound, until: range.upperBound)
             guard !Task.isCancelled, weekLoadRange == range, Auth.auth().currentUser?.uid == uid else { return }
             weeklyReport = report
             weeklyStatus = "記録のない日は集計しません。"
         } catch {
             guard !Task.isCancelled, weekLoadRange == range, Auth.auth().currentUser?.uid == uid else { return }
             weeklyStatus = "読み込めませんでした。下に引いて再試行できます。"
+        }
+    }
+
+    private var displayedMonth: DateInterval? {
+        let calendar = Calendar.current
+        guard let current = calendar.dateInterval(of: .month, for: .now),
+              let date = calendar.date(byAdding: .month, value: -monthsBack, to: current.start) else { return nil }
+        return calendar.dateInterval(of: .month, for: date)
+    }
+
+    private var displayedMonthRange: Range<Date>? {
+        guard let month = displayedMonth else { return nil }
+        let tomorrow = weekDate(1, from: weekToday)
+        return month.start..<min(month.end, tomorrow)
+    }
+
+    private var previousMonthRange: Range<Date>? {
+        guard let month = displayedMonth,
+              let previous = Calendar.current.dateInterval(of: .month, for: month.start.addingTimeInterval(-1)) else { return nil }
+        return previous.start..<month.start
+    }
+
+    private var monthLoadRange: Range<Date>? {
+        guard scenePhase == .active, selectedPeriod == .month,
+              let current = displayedMonthRange, let previous = previousMonthRange else { return nil }
+        return previous.lowerBound..<current.upperBound
+    }
+
+    private var monthAverage: Double? {
+        displayedMonthRange.flatMap { monthlyReport?.average(in: $0) }
+    }
+
+    private var previousMonthAverage: Double? {
+        previousMonthRange.flatMap { monthlyReport?.average(in: $0) }
+    }
+
+    private var monthNavigation: some View {
+        HStack(spacing: 2) {
+            monthButton(by: 1, icon: "chevron.left", label: "前月")
+            Text(periodSubtitle)
+                .font(.caption)
+                .foregroundStyle(iPhoneTheme.textSecondary)
+                .fixedSize()
+            monthButton(by: -1, icon: "chevron.right", label: "翌月")
+                .disabled(monthsBack == 0)
+        }
+    }
+
+    private func monthButton(by offset: Int, icon: String, label: String) -> some View {
+        Button {
+            monthlyReport = nil
+            monthlyStatus = "記録を読み込み中…"
+            monthsBack = max(0, monthsBack + offset)
+        } label: {
+            Image(systemName: icon)
+                .font(.caption2.weight(.semibold))
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(offset < 0 && monthsBack == 0 ? iPhoneTheme.textSecondary.opacity(0.35) : iPhoneTheme.textSecondary)
+        .accessibilityLabel(label)
+    }
+
+    private func loadMonthlyReport(in range: Range<Date>) async {
+        monthlyReport = nil
+        monthlyStatus = "記録を読み込み中…"
+        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
+            monthlyStatus = "同期アカウントでログインしてください。"
+            return
+        }
+        do {
+            let report = try await BlinkPeriodReport.load(for: uid, from: range.lowerBound, until: range.upperBound)
+            guard !Task.isCancelled, monthLoadRange == range, Auth.auth().currentUser?.uid == uid else { return }
+            monthlyReport = report
+            monthlyStatus = "記録のない日は集計しません。"
+        } catch {
+            guard !Task.isCancelled, monthLoadRange == range, Auth.auth().currentUser?.uid == uid else { return }
+            monthlyStatus = "読み込めませんでした。下に引いて再試行できます。"
         }
     }
 
@@ -286,14 +378,14 @@ struct BlinkDetailView: View {
         selectedDay = next == today ? nil : next
     }
 
-    private var dayChartPoints: [(date: Date, rate: Double, series: Int)] {
-        var points: [(date: Date, rate: Double, series: Int)] = []
+    private var dayChartPoints: [ReportLineChart.Point] {
+        var points: [ReportLineChart.Point] = []
         for bucket in dailyReport?.chartBuckets ?? [] {
             guard let rate = bucket.rate else { continue }
             let previous = points.last
             let contiguous = previous.map { bucket.startedAt.timeIntervalSince($0.date) == BlinkTimeBucket.duration } ?? false
             let series = (previous?.series ?? 0) + (contiguous ? 0 : 1)
-            points.append((bucket.startedAt, rate, series))
+            points.append(.init(date: bucket.startedAt, value: rate, series: series))
         }
         return points
     }
@@ -358,50 +450,27 @@ struct BlinkDetailView: View {
     private var chartView: some View {
         switch selectedPeriod {
         case .day:
-            Chart {
-                RuleMark(y: .value("通知目安", 10))
-                    .foregroundStyle(iPhoneTheme.accentPink.opacity(0.7))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                    .annotation(position: .top, alignment: .trailing) {
-                        Text("通知目安")
-                            .font(.caption2)
-                            .foregroundStyle(iPhoneTheme.textSecondary)
-                    }
-
-                ForEach(Array(dayChartPoints.enumerated()), id: \.offset) { entry in
-                    let point = entry.element
-                    LineMark(
-                        x: .value("時刻", point.date),
-                        y: .value("回/分", point.rate),
-                        series: .value("計測区間", point.series)
-                    )
-                    .foregroundStyle(iPhoneTheme.accentPurple)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5))
-
-                    PointMark(x: .value("時刻", point.date), y: .value("回/分", point.rate))
-                        .foregroundStyle(iPhoneTheme.accentPurple)
-                        .symbolSize(40)
-                }
-            }
-            .chartXScale(domain: dayChartDomain)
-            .chartScrollableAxes(.horizontal)
-            .chartXVisibleDomain(length: visibleChartSeconds)
-            .chartScrollPosition(x: $chartScrollPosition)
-            .chartXAxis {
-                AxisMarks(values: .stride(by: .hour)) {
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.hour().minute())
-                }
-            }
-            .chartYScale(domain: 0...max(20, (dayChartPoints.map(\.rate).max() ?? 0).rounded(.up)))
-            .chartYAxis { AxisMarks(position: .leading) }
+            ReportLineChart(points: dayChartPoints, domain: dayChartDomain,
+                            visibleSeconds: visibleChartSeconds, scrollPosition: $chartScrollPosition,
+                            unit: "回/分", minimumUpperBound: 20,
+                            reference: (label: "通知目安", value: 10))
 
         case .week:
             weekPager
 
-        case .month, .year:
-            let points = currentBarPoints
-            let refValue = referenceAverageValue
+        case .month:
+            if let month = displayedMonth {
+                let calendar = Calendar.current
+                let mondays = (0..<monthDayCount).map { weekDate($0, from: month.start) }
+                    .filter { calendar.component(.weekday, from: $0) == 2 }
+                periodChart(report: monthlyReport, range: month.start..<month.end, reference: previousMonthAverage,
+                            axisDates: mondays, cornerRadius: 3, referenceLabel: "前月平均",
+                            barWidth: .fixed(5))
+            }
+
+        case .year:
+            let points = store.yearBlinkPoints
+            let refValue = 12.8
             Chart {
                 ForEach(points) { item in
                     BarMark(
@@ -480,50 +549,27 @@ struct BlinkDetailView: View {
 
     private func weeklyChart(for page: Int) -> some View {
         let range = weekRange(for: page)
-        let days = weeklyReport?.days.filter { range.contains($0.date) } ?? []
         let reference = weeklyReport?.average(in: weekDate(-7, from: range.lowerBound)..<range.lowerBound)
         let axisDates = (0..<7).map { weekDate($0, from: range.lowerBound) }
-        let upper = max(20, (days.compactMap(\.rate) + [reference ?? 0]).max()?.rounded(.up) ?? 0)
+        return periodChart(report: weeklyReport, range: range, reference: reference,
+                           axisDates: axisDates, cornerRadius: 6, referenceLabel: "前の7日間の平均")
+    }
 
-        return Chart {
-            ForEach(days) { day in
-                if let rate = day.rate {
-                    let color = Calendar.current.isDateInToday(day.date)
-                        ? iPhoneTheme.accentPurple : iPhoneTheme.barLightPurple
-                    if rate == 0 {
-                        PointMark(x: .value("日付", day.date, unit: .day), y: .value("回/分", rate))
-                            .foregroundStyle(color)
-                    } else {
-                        BarMark(x: .value("日付", day.date, unit: .day), y: .value("回/分", rate))
-                            .foregroundStyle(color)
-                            .cornerRadius(6)
-                    }
-                }
-            }
-            if let reference {
-                RuleMark(y: .value("前の7日間の平均", reference))
-                    .foregroundStyle(Color.gray.opacity(0.7))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            }
-        }
-        .chartXScale(domain: range.lowerBound...range.upperBound)
-        .chartXAxis {
-            AxisMarks(values: axisDates) {
-                AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
-            }
-        }
-        .chartYScale(domain: 0...upper)
-        .chartYAxis { AxisMarks(position: .leading) }
+    private func periodChart(report: BlinkPeriodReport?, range: Range<Date>, reference: Double?,
+                             axisDates: [Date], cornerRadius: CGFloat, referenceLabel: String,
+                             barWidth: MarkDimension = .automatic) -> some View {
+        let points = report?.days.filter { range.contains($0.date) }.map {
+            ReportBarChart.Point(date: $0.date, value: $0.rate)
+        } ?? []
+        return ReportBarChart(points: points, range: range, axisDates: axisDates, unit: "回/分",
+                              minimumUpperBound: 20, cornerRadius: cornerRadius, barWidth: barWidth,
+                              reference: reference, referenceLabel: referenceLabel)
     }
 
     // MARK: - 期間ごとの表示テキスト
-    private var currentBarPoints: [MetricPoint] {
-        switch selectedPeriod {
-        case .day: return store.dayBlinkPoints
-        case .week: return store.weekBlinkPoints
-        case .month: return store.monthBlinkPoints
-        case .year: return store.yearBlinkPoints
-        }
+    private var monthDayCount: Int {
+        guard let month = displayedMonth else { return 0 }
+        return Calendar.current.dateComponents([.day], from: month.start, to: month.end).day ?? 0
     }
 
     private var periodSubtitle: String {
@@ -534,7 +580,7 @@ struct BlinkDetailView: View {
             let start = visibleWeek.lowerBound
             let end = weekDate(-1, from: visibleWeek.upperBound)
             return "\(start.formatted(format))–\(end.formatted(format))"
-        case .month: return "11/7–12/6"
+        case .month: return displayedMonth?.start.formatted(.dateTime.year().month()) ?? "月"
         case .year: return "2026年"
         }
     }
@@ -552,7 +598,7 @@ struct BlinkDetailView: View {
         switch selectedPeriod {
         case .day: return rateText(dailyReport?.averageRate)
         case .week: return rateText(weekAverage)
-        case .month: return "13.6"
+        case .month: return rateText(monthAverage)
         case .year: return "13.7"
         }
     }
@@ -565,7 +611,9 @@ struct BlinkDetailView: View {
         case .week:
             return SessionHistory.Change(latest: weekAverage, previous: previousWeekAverage,
                                          unit: "回/分", digits: 1).signedText
-        case .month: return "+0.6 回/分"
+        case .month:
+            return SessionHistory.Change(latest: monthAverage, previous: previousMonthAverage,
+                                         unit: "回/分", digits: 1).signedText
         case .year: return "+0.9 回/分"
         }
     }
@@ -574,7 +622,7 @@ struct BlinkDetailView: View {
         switch selectedPeriod {
         case .day: return (isToday ? "昨日 " : "前日 ") + rateText(dailyReport?.previousDayRate) + " 回/分"
         case .week: return "前の7日間 " + rateText(previousWeekAverage) + " 回/分"
-        case .month: return "前の30日 13.0 回/分"
+        case .month: return "前月 " + rateText(previousMonthAverage) + " 回/分"
         case .year: return "前年 12.8 回/分"
         }
     }
@@ -591,17 +639,8 @@ struct BlinkDetailView: View {
         switch selectedPeriod {
         case .day: return "点線：通知の目安（暫定）"
         case .week: return previousWeekAverage == nil ? "左右にスライドして週を移動" : "点線：前の7日間の平均 ・ 左右にスライド"
-        case .month: return "点線：前の30日の平均"
+        case .month: return previousMonthAverage == nil ? "" : "点線：前月の平均"
         case .year: return "点線：前年の平均"
-        }
-    }
-
-    private var referenceAverageValue: Double {
-        switch selectedPeriod {
-        case .day: return 10.0
-        case .week: return 13.4
-        case .month: return 13.0
-        case .year: return 12.8
         }
     }
 
@@ -609,7 +648,9 @@ struct BlinkDetailView: View {
         switch selectedPeriod {
         case .day: return ""
         case .week: return weeklyReport.map { "\($0.days.filter { visibleWeek.contains($0.date) && $0.rate != nil }.count) / 7日" } ?? "—"
-        case .month: return "24 / 30日"
+        case .month:
+            guard let report = monthlyReport, let range = displayedMonthRange else { return "—" }
+            return "\(report.days.filter { range.contains($0.date) && $0.rate != nil }.count) / \(monthDayCount)日"
         case .year: return "11 / 12か月"
         }
     }

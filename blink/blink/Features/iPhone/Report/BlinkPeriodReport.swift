@@ -1,6 +1,6 @@
 import Foundation
 
-struct WeeklyBlinkReport {
+struct BlinkPeriodReport {
     struct Day: Identifiable {
         let date: Date
         let buckets: [BlinkTimeBucket]

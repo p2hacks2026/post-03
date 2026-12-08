@@ -1,0 +1,114 @@
+import Charts
+import SwiftUI
+
+/// 値と単位を受け取り、日内の推移を描く。series が異なる点同士は線でつながない。
+struct ReportLineChart: View {
+    struct Point {
+        let date: Date
+        let value: Double
+        let series: Int
+    }
+
+    let points: [Point]
+    let domain: ClosedRange<Date>
+    let visibleSeconds: TimeInterval
+    @Binding var scrollPosition: Date
+    let unit: String
+    let minimumUpperBound: Double
+    let reference: (label: String, value: Double)?
+
+    var body: some View {
+        Chart {
+            if let reference {
+                RuleMark(y: .value(reference.label, reference.value))
+                    .foregroundStyle(iPhoneTheme.accentPink.opacity(0.7))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                    .annotation(position: .top, alignment: .trailing) {
+                        Text(reference.label)
+                            .font(.caption2)
+                            .foregroundStyle(iPhoneTheme.textSecondary)
+                    }
+            }
+
+            ForEach(Array(points.enumerated()), id: \.offset) { entry in
+                let point = entry.element
+                LineMark(
+                    x: .value("時刻", point.date),
+                    y: .value(unit, point.value),
+                    series: .value("計測区間", point.series)
+                )
+                .foregroundStyle(iPhoneTheme.accentPurple)
+                .lineStyle(StrokeStyle(lineWidth: 2.5))
+
+                PointMark(x: .value("時刻", point.date), y: .value(unit, point.value))
+                    .foregroundStyle(iPhoneTheme.accentPurple)
+                    .symbolSize(40)
+            }
+        }
+        .chartXScale(domain: domain)
+        .chartScrollableAxes(.horizontal)
+        .chartXVisibleDomain(length: visibleSeconds)
+        .chartScrollPosition(x: $scrollPosition)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .hour)) {
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.hour().minute())
+            }
+        }
+        .chartYScale(domain: 0...max(minimumUpperBound, (points.map(\.value).max() ?? 0).rounded(.up)))
+        .chartYAxis { AxisMarks(position: .leading) }
+    }
+}
+
+/// 日付ごとの値を描く。nil は記録なし、0 は記録された値として扱う。
+struct ReportBarChart: View {
+    struct Point: Identifiable {
+        let date: Date
+        let value: Double?
+        var id: Date { date }
+    }
+
+    let points: [Point]
+    let range: Range<Date>
+    let axisDates: [Date]
+    let unit: String
+    let minimumUpperBound: Double
+    let cornerRadius: CGFloat
+    let barWidth: MarkDimension
+    let reference: Double?
+    let referenceLabel: String
+
+    var body: some View {
+        let upper = max(minimumUpperBound, (points.compactMap(\.value) + [reference ?? 0]).max()?.rounded(.up) ?? 0)
+
+        Chart {
+            ForEach(points) { point in
+                if let rate = point.value {
+                    let color = Calendar.current.isDateInToday(point.date)
+                        ? iPhoneTheme.accentPurple : iPhoneTheme.barLightPurple
+                    if rate == 0 {
+                        PointMark(x: .value("日付", point.date, unit: .day), y: .value(unit, rate))
+                            .foregroundStyle(color)
+                    } else {
+                        BarMark(x: .value("日付", point.date, unit: .day), y: .value(unit, rate), width: barWidth)
+                            .foregroundStyle(color)
+                            .cornerRadius(cornerRadius)
+                    }
+                }
+            }
+            if let reference {
+                RuleMark(y: .value(referenceLabel, reference))
+                    .foregroundStyle(Color.gray.opacity(0.7))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+            }
+        }
+        .chartXScale(domain: range.lowerBound...range.upperBound)
+        .chartXAxis {
+            AxisMarks(values: axisDates) {
+                AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
+            }
+        }
+        .chartYScale(domain: 0...upper)
+        .chartYAxis { AxisMarks(position: .leading) }
+    }
+}
