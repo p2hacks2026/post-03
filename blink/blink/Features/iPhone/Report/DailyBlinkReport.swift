@@ -9,40 +9,26 @@ struct DailyBlinkReport {
 
     /// 距離と作業時間は、セッションを開始した日に集計する。
     struct DayMetrics {
-        private var proximitySum = 0.0
-        private var sampleCount = 0.0
-        private var workSeconds = 0.0
-        private var intervalCount = 0.0
-        private var missingIntervalCount = false
+        private(set) var totals = SessionReportMetrics()
         private var proximitySamples: [(Date, Double)] = []
         private var workSamples: [(Date, Double)] = []
 
-        var proximityAverage: Double? { sampleCount > 0 ? proximitySum / sampleCount : nil }
-        var workAverage: Double? { intervalCount > 0 && !missingIntervalCount ? workSeconds / intervalCount / 60 : nil }
-        var recentProximity: [Double] { recentValues(proximitySamples) }
-        var recentWork: [Double] { recentValues(workSamples) }
+        var proximityAverage: Double? { totals.proximityAverage }
+        var workAverage: Double? { totals.workAverage }
+        var recentProximity: [Double] { samples(for: .proximity).suffix(5).map { $0.1 } }
+        var recentWork: [Double] { samples(for: .work).suffix(5).map { $0.1 } }
 
-        private func recentValues(_ values: [(Date, Double)]) -> [Double] {
-            values.sorted { $0.0 < $1.0 }.suffix(5).map { $0.1 }
+                /// 日グラフ用のセッション別平均。各点の時刻はセッション開始時刻。
+        func samples(for metric: ReportMetric) -> [(Date, Double)] {
+            let values = metric == .proximity ? proximitySamples : workSamples
+            return values.sorted { $0.0 < $1.0 }
         }
 
         mutating func add(_ data: [String: Any], startedAt: Date) {
-            if let proximity = data["proximity"] as? [String: Any],
-               let ratio = proximity["averageRatio"] as? Double, ratio.isFinite, ratio > 0,
-               let count = proximity["sampleCount"] as? Int, count > 0 {
-                proximitySum += ratio * Double(count)
-                sampleCount += Double(count)
-                proximitySamples.append((startedAt, ratio))
-            }
-
-            guard let seconds = data["totalWorkSeconds"] as? Int, seconds > 0 else { return }
-            guard let count = data["workIntervalCount"] as? Int, count > 0 else {
-                missingIntervalCount = true
-                return
-            }
-            workSeconds += Double(seconds)
-            intervalCount += Double(count)
-            workSamples.append((startedAt, Double(seconds) / Double(count) / 60))
+            let session = SessionReportMetrics(data)
+            totals.include(session)
+            if let value = session.proximityAverage { proximitySamples.append((startedAt, value)) }
+            if let value = session.workAverage { workSamples.append((startedAt, value)) }
         }
     }
 
@@ -51,6 +37,7 @@ struct DailyBlinkReport {
         buckets.filter { $0.measuredSeconds >= 60 }
     }
 
+        /// 日平均には1分未満の枠も含める。1分の条件はグラフの点にだけ適用する。
     var averageRate: Double? {
         BlinkReportData.average(for: buckets)
     }

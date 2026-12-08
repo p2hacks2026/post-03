@@ -41,7 +41,7 @@ struct ReportView: View {
 
                 // 警告バナー
                 NavigationLink {
-                    BlinkDetailView(store: store)
+                    ReportDetailView(metric: .blink)
                 } label: {
                     HStack {
                         Image(systemName: "chart.line.uptrend.xyaxis")
@@ -65,7 +65,7 @@ struct ReportView: View {
 
                 // 瞬きカード
                 NavigationLink {
-                    BlinkDetailView(store: store)
+                    ReportDetailView(metric: .blink)
                 } label: {
                     metricCard(
                         title: "瞬き",
@@ -79,24 +79,34 @@ struct ReportView: View {
                 .buttonStyle(.plain)
 
                 // 画面との距離カード
-                metricCard(
-                    title: "顔の近さ",
-                    value: number(report?.metrics.proximityAverage, digits: 2),
-                    unit: "倍",
-                    diffText: comparison(report?.metrics.proximityAverage, report?.previousDayMetrics.proximityAverage, unit: "倍", digits: 2)
-                ) {
-                    MiniLineChart(values: report?.metrics.recentProximity ?? [])
+                NavigationLink {
+                    ReportDetailView(metric: .proximity)
+                } label: {
+                    metricCard(
+                        title: "顔の近さ",
+                        value: number(report?.metrics.proximityAverage, digits: 2),
+                        unit: "倍",
+                        diffText: comparison(report?.metrics.proximityAverage, report?.previousDayMetrics.proximityAverage, unit: "倍", digits: 2)
+                    ) {
+                        MiniLineChart(values: report?.metrics.recentProximity ?? [])
+                    }
                 }
+                .buttonStyle(.plain)
 
                 // 連続作業カード
-                metricCard(
-                    title: "平均連続作業時間",
-                    value: number(report?.metrics.workAverage),
-                    unit: "分",
-                    diffText: comparison(report?.metrics.workAverage, report?.previousDayMetrics.workAverage, unit: "分")
-                ) {
-                    MiniBarChart(values: report?.metrics.recentWork ?? [])
+                NavigationLink {
+                    ReportDetailView(metric: .work)
+                } label: {
+                    metricCard(
+                        title: "平均連続作業時間",
+                        value: number(report?.metrics.workAverage),
+                        unit: "分",
+                        diffText: comparison(report?.metrics.workAverage, report?.previousDayMetrics.workAverage, unit: "分")
+                    ) {
+                        MiniBarChart(values: report?.metrics.recentWork ?? [])
+                    }
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

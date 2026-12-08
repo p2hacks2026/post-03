@@ -22,6 +22,7 @@ struct BlinkTimeBucket {
             Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / duration) * duration)
         }
 
+                // 検出できた区間が枠の境界をまたぐ場合は、秒数を該当する枠へ振り分ける。
         func closeTracking(at time: Date) {
             guard var cursor = trackingStart else { return }
             trackingStart = nil

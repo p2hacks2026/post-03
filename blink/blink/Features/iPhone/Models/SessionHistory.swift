@@ -4,7 +4,7 @@ import FirebaseCore
 import FirebaseFirestore
 import Foundation
 
-/// iPhoneRootViewが1つ保持し、ホームとレポートで取得結果を共有する。
+/// iPhoneRootViewが1つ保持し、ホームの前回比に使う。レポートの期間比較は別集計。
 /// 前回比はFirestoreに書き込まず、最新2件を読み込んだ時点で計算する。
 @MainActor
 final class SessionHistory: ObservableObject {
@@ -21,7 +21,7 @@ final class SessionHistory: ObservableObject {
         case loaded(latest: Session, comparison: Comparison?)
     }
 
-    /// ホームとレポートが参照する共通の前回比。比較できる2件がそろうまではnil。
+    /// ホームの前回比。比較できる2件がそろうまではnil。
     var comparison: Comparison? {
         guard case .loaded(_, let comparison) = state else { return nil }
         return comparison

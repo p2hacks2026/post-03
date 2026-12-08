@@ -1,12 +1,12 @@
 import Charts
 import SwiftUI
 
-/// 値と単位を受け取り、日内の推移を描く。series が異なる点同士は線でつながない。
+/// 同じseriesを持つ点だけ線でつなぐ。seriesがnilなら点だけを描く。
 struct ReportLineChart: View {
     struct Point {
         let date: Date
         let value: Double
-        let series: Int
+        let series: Int?
     }
 
     let points: [Point]
@@ -32,13 +32,15 @@ struct ReportLineChart: View {
 
             ForEach(Array(points.enumerated()), id: \.offset) { entry in
                 let point = entry.element
-                LineMark(
-                    x: .value("時刻", point.date),
-                    y: .value(unit, point.value),
-                    series: .value("計測区間", point.series)
-                )
-                .foregroundStyle(iPhoneTheme.accentPurple)
-                .lineStyle(StrokeStyle(lineWidth: 2.5))
+                if let series = point.series {
+                    LineMark(
+                        x: .value("時刻", point.date),
+                        y: .value(unit, point.value),
+                        series: .value("計測区間", series)
+                    )
+                    .foregroundStyle(iPhoneTheme.accentPurple)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5))
+                }
 
                 PointMark(x: .value("時刻", point.date), y: .value(unit, point.value))
                     .foregroundStyle(iPhoneTheme.accentPurple)

@@ -299,6 +299,7 @@ final class MeasurementController: ObservableObject {
             "schemaVersion": 1,
             "isTest": false,
         ]
+                // iPhoneの日レポートはこの15分集計を使う。顔の近さと作業区間数はセッション単位。
         summary["buckets"] = BlinkTimeBucket.collect(from: record, through: endedAt).map { bucket in
             [
                 "startedAt": Timestamp(date: bucket.startedAt),
