@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject var store: iPhoneStore
+    let history: SessionHistory
 
     var body: some View {
         ScrollView {
@@ -43,42 +44,13 @@ struct HomeView: View {
                 .padding(.vertical, 28)
                 .iPhoneCard(backgroundColor: iPhoneTheme.softPurple.opacity(0.55), cornerRadius: 24)
 
-                // 前回比カード
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("前回比")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(iPhoneTheme.textPrimary)
-
-                    HStack(spacing: 0) {
-                        diffColumn(title: "瞬き", diff: store.blinkDiff, unit: "回/分")
-                        diffColumn(title: "距離", diff: store.distanceDiff, unit: "cm")
-                        diffColumn(title: "連続作業", diff: store.workDurationDiff, unit: "分")
-                    }
-                }
-                .padding(24)
-                .iPhoneCard()
+                #if os(iOS)
+                HomeSessionCards(history: history)
+                #endif
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 100)
         }
-    }
-
-    private func diffColumn(title: String, diff: Int, unit: String) -> some View {
-        VStack(spacing: 8) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(iPhoneTheme.textSecondary)
-
-            Image(systemName: diff >= 0 ? "arrow.up" : "arrow.down")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(iPhoneTheme.accentPurple)
-
-            Text("\(abs(diff)) \(unit)")
-                .font(.headline.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(iPhoneTheme.textPrimary)
-        }
-        .frame(maxWidth: .infinity)
     }
 }

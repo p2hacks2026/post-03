@@ -1,7 +1,12 @@
 import SwiftUI
+import FirebaseAuth
+import FirebaseCore
 
 struct ReportView: View {
     @ObservedObject var store: iPhoneStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var report: DailyBlinkReport?
+    @State private var status = "記録を読み込み中…"
     @Binding var selectedTab: iPhoneTab
 
     var body: some View {
@@ -27,24 +32,24 @@ struct ReportView: View {
 
                 // 日付・期間ラベル
                 HStack {
-                    Text(store.reportDateText)
+                    Text(Date.now.formatted(.dateTime.month().day()))
                     Spacer()
-                    Text("直近5日間")
+                    Text("今日")
                 }
                 .font(.caption)
                 .foregroundStyle(iPhoneTheme.textSecondary)
 
                 // 警告バナー
                 NavigationLink {
-                    BlinkDetailView(store: store)
+                    ReportDetailView(metric: .blink)
                 } label: {
                     HStack {
-                        Text("!")
+                        Image(systemName: "chart.line.uptrend.xyaxis")
                             .font(.title3.bold())
                             .foregroundStyle(iPhoneTheme.accentPink)
                             .frame(width: 24)
                         Spacer()
-                        Text("\(store.alertTimeText) \(store.alertTitle)")
+                        Text(status)
                             .font(.subheadline.bold())
                             .foregroundStyle(iPhoneTheme.textPrimary)
                         Spacer()
@@ -60,47 +65,90 @@ struct ReportView: View {
 
                 // 瞬きカード
                 NavigationLink {
-                    BlinkDetailView(store: store)
+                    ReportDetailView(metric: .blink)
                 } label: {
                     metricCard(
                         title: "瞬き",
-                        value: "\(store.currentBlinkRate)",
+                        value: number(report?.averageRate),
                         unit: "回/分",
-                        diffText: "前回比 \(signedText(store.blinkDiff)) 回/分"
+                        diffText: comparison(report?.averageRate, report?.previousDayRate, unit: "回/分")
                     ) {
-                        MiniBarChart(values: store.recentBlinkBars)
+                        MiniBarChart(values: Array((report?.chartBuckets.compactMap(\.rate) ?? []).suffix(5)))
                     }
                 }
                 .buttonStyle(.plain)
 
                 // 画面との距離カード
-                metricCard(
-                    title: "画面との距離",
-                    value: "\(store.currentDistanceCm)",
-                    unit: "cm",
-                    diffText: "前回比 \(signedText(store.distanceDiff)) cm"
-                ) {
-                    MiniLineChart(values: store.recentDistancePoints)
+                NavigationLink {
+                    ReportDetailView(metric: .proximity)
+                } label: {
+                    metricCard(
+                        title: "顔の近さ",
+                        value: number(report?.metrics.proximityAverage, digits: 2),
+                        unit: "倍",
+                        diffText: comparison(report?.metrics.proximityAverage, report?.previousDayMetrics.proximityAverage, unit: "倍", digits: 2)
+                    ) {
+                        MiniLineChart(values: report?.metrics.recentProximity ?? [])
+                    }
                 }
+                .buttonStyle(.plain)
 
                 // 連続作業カード
-                metricCard(
-                    title: "連続作業",
-                    value: "\(store.currentWorkMinutes)",
-                    unit: "分",
-                    diffText: "前回比 \(signedText(store.workDurationDiff)) 分"
-                ) {
-                    MiniBarChart(values: store.recentWorkBars)
+                NavigationLink {
+                    ReportDetailView(metric: .work)
+                } label: {
+                    metricCard(
+                        title: "平均連続作業時間",
+                        value: number(report?.metrics.workAverage),
+                        unit: "分",
+                        diffText: comparison(report?.metrics.workAverage, report?.previousDayMetrics.workAverage, unit: "分")
+                    ) {
+                        MiniBarChart(values: report?.metrics.recentWork ?? [])
+                    }
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await loadToday()
+        }
+        .refreshable { await loadToday() }
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
         #endif
+    }
+
+    private func loadToday() async {
+        report = nil
+        status = "記録を読み込み中…"
+        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
+            status = "同期アカウントでログインしてください。"
+            return
+        }
+        do {
+            let today = try await DailyBlinkReport.load(for: uid, on: .now)
+            guard !Task.isCancelled, Auth.auth().currentUser?.uid == uid else { return }
+            report = today
+            status = today.averageRate != nil || today.metrics.proximityAverage != nil || today.metrics.workAverage != nil
+                ? "今日の計測記録" : "今日の計測記録がありません。"
+        } catch {
+            guard !Task.isCancelled, Auth.auth().currentUser?.uid == uid else { return }
+            status = "記録を読み込めませんでした。"
+        }
+    }
+
+    private func number(_ value: Double?, digits: Int = 1) -> String {
+        value?.formatted(.number.precision(.fractionLength(0...digits))) ?? "—"
+    }
+
+    private func comparison(_ today: Double?, _ yesterday: Double?, unit: String, digits: Int = 1) -> String {
+        let change = SessionHistory.Change(latest: today, previous: yesterday, unit: unit, digits: digits)
+        return "前日比 " + change.signedText
     }
 
     private func metricCard<ChartContent: View>(
@@ -142,10 +190,6 @@ struct ReportView: View {
         }
         .padding(20)
         .iPhoneCard()
-    }
-
-    private func signedText(_ value: Int) -> String {
-        value >= 0 ? "+\(value)" : "\(value)"
     }
 }
 

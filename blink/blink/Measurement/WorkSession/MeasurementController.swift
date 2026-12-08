@@ -4,6 +4,9 @@ import AppKit
 import AVFoundation
 import Combine
 import Foundation
+import FirebaseAuth
+import FirebaseCore
+import FirebaseFirestore
 
 @MainActor
 final class MeasurementController: ObservableObject {
@@ -12,8 +15,11 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var proximity = ProximityDetector()
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
+    @Published private(set) var secondsSinceLastInput = 0
+    @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
+    @Published private(set) var syncStatus: String?
     @Published private(set) var status = "停止中"
     @Published private(set) var isChanging = false
 
@@ -23,6 +29,8 @@ final class MeasurementController: ObservableObject {
     private var lastProximitySampleTime: TimeInterval?
     private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
+    private var inputActivityTracker = InputActivityTracker()
+    private var inputActivityTask: Task<Void, Never>?
     private var workStartedAt: ContinuousClock.Instant?
     private var previousWorkDuration: Duration = .zero
     private var checkpoint: Task<Void, Never>?
@@ -30,6 +38,9 @@ final class MeasurementController: ObservableObject {
 
     var hasSession: Bool { session != nil }
     var isOnBreak: Bool { hasSession && workStartedAt == nil }
+    var canEvaluateAutomaticNotifications: Bool {
+        hasSession && workStartedAt != nil
+    }
     var workSeconds: Int {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
@@ -154,17 +165,20 @@ final class MeasurementController: ObservableObject {
             runID = id
             capture = camera
             workStartedAt = .now
+            startInputActivityTracking()
             status = "計測中"
             startCheckpointing()
         }
     }
 
     private func finishCapture(endingSession: Bool) {
+        stopInputActivityTracking()
         isChanging = true
         status = endingSession ? "保存中" : "休憩中"
         let camera = capture
         let pendingCheckpoint = checkpoint
         let record = session
+        let sessionBlinkCount = blinkCount
         capture = nil
         runID = nil
         eyeDetection = nil
@@ -175,13 +189,48 @@ final class MeasurementController: ObservableObject {
             await camera?.stop()
             // 保存中の途中記録が、休憩または終了を含む記録を上書きしないようにする。
             await pendingCheckpoint?.value
-            if let record, await save(record) { latestRecord = record }
+            if let record, await save(record) {
+                latestRecord = record
+                if endingSession {
+                    Task { await upload(record, blinkCount: sessionBlinkCount) }
+                }
+            }
             if endingSession {
                 session = nil
                 status = "停止中"
             }
             isChanging = false
         }
+    }
+
+    private func startInputActivityTracking() {
+        stopInputActivityTracking()
+        inputActivityTracker.start()
+        secondsSinceLastInput = 0
+        hasDetectedInputSinceStart = false
+        inputActivityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let seconds = self.inputActivityTracker.secondsSinceLastInput()
+                if self.secondsSinceLastInput != seconds {
+                    self.secondsSinceLastInput = seconds
+                }
+                self.hasDetectedInputSinceStart = self.inputActivityTracker.hasDetectedInputSinceStart
+                do {
+                    try await Task.sleep(for: .milliseconds(200))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopInputActivityTracking() {
+        inputActivityTask?.cancel()
+        inputActivityTask = nil
+        inputActivityTracker = InputActivityTracker()
+        secondsSinceLastInput = 0
+        hasDetectedInputSinceStart = false
     }
 
     private func recordProximity(faceWidth: Double?, at time: TimeInterval) {
@@ -220,6 +269,100 @@ final class MeasurementController: ObservableObject {
                 } catch {
                     return
                 }
+            }
+        }
+    }
+
+    private func upload(_ record: MeasurementSession, blinkCount: Int) async {
+        guard let endedAt = record.endedAt else { return }
+        guard FirebaseApp.app() != nil, let user = Auth.auth().currentUser else {
+            syncStatus = "Macに保存済み。同期するにはログインしてください。"
+            return
+        }
+
+        var workStart: Date? = record.startedAt
+        var totalWorkSeconds: TimeInterval = 0
+        var longestWorkSeconds: TimeInterval = 0
+        var workIntervalCount = 0
+        var proximitySampleCount = 0
+        var averageProximityRatio = 0.0
+        var maxProximityRatio = 0.0
+        for event in record.events {
+            switch event.kind {
+            case .proximitySample:
+                if let ratio = event.proximityRatio, ratio.isFinite, ratio > 0 {
+                    proximitySampleCount += 1
+                    averageProximityRatio += (ratio - averageProximityRatio) / Double(proximitySampleCount)
+                    maxProximityRatio = max(maxProximityRatio, ratio)
+                }
+            case .breakStarted:
+                if let start = workStart {
+                    let duration = max(0, event.occurredAt.timeIntervalSince(start))
+                    if duration > 0 { workIntervalCount += 1 }
+                    totalWorkSeconds += duration
+                    longestWorkSeconds = max(longestWorkSeconds, duration)
+                    workStart = nil
+                }
+            case .breakEnded:
+                workStart = event.occurredAt
+            default:
+                break
+            }
+        }
+        if let start = workStart {
+            let duration = max(0, endedAt.timeIntervalSince(start))
+            if duration > 0 { workIntervalCount += 1 }
+            totalWorkSeconds += duration
+            longestWorkSeconds = max(longestWorkSeconds, duration)
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: record.timeZoneID) ?? .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        let sessionID = record.id.uuidString
+        let reference = Firestore.firestore()
+            .collection("users").document(user.uid)
+            .collection("sessionSummaries").document(sessionID)
+
+        var summary: [String: Any] = [
+            "sessionId": sessionID,
+            "startedAt": Timestamp(date: record.startedAt),
+            "endedAt": Timestamp(date: endedAt),
+            "timeZoneID": record.timeZoneID,
+            "dayKey": formatter.string(from: record.startedAt),
+            "blinkCount": blinkCount,
+            "totalWorkSeconds": Int(totalWorkSeconds),
+            "workIntervalCount": workIntervalCount,
+            "longestContinuousWorkSeconds": Int(longestWorkSeconds),
+            "schemaVersion": 1,
+            "isTest": false,
+        ]
+                // iPhoneの日レポートはこの15分集計を使う。顔の近さと作業区間数はセッション単位。
+        summary["buckets"] = BlinkTimeBucket.collect(from: record, through: endedAt).map { bucket in
+            [
+                "startedAt": Timestamp(date: bucket.startedAt),
+                "blinkCount": bucket.blinkCount,
+                "measuredSeconds": bucket.measuredSeconds,
+            ] as [String: Any]
+        }
+        if proximitySampleCount > 0 {
+            summary["proximity"] = [
+                "sampleCount": proximitySampleCount,
+                "averageRatio": averageProximityRatio,
+                "maxRatio": maxProximityRatio,
+            ]
+        }
+
+        syncStatus = "Macに保存済み。Firestoreに送信中…"
+        do {
+            try await reference.setData(summary)
+            if latestRecord?.id == record.id {
+                syncStatus = "Firestoreに保存しました。"
+            }
+        } catch {
+            if latestRecord?.id == record.id {
+                syncStatus = "Macに保存済み。Firestoreへの送信に失敗しました：\(error.localizedDescription)"
             }
         }
     }

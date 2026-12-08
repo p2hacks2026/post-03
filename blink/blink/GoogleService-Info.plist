@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>API_KEY</key>
+	<string>AIzaSyDwXVIY44_Xk-VRgvyr3GsnnjuWo_sd3aI</string>
+	<key>GCM_SENDER_ID</key>
+	<string>683697695003</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>jp.p2hacks2026.blink.gonzo</string>
+	<key>PROJECT_ID</key>
+	<string>blink-11f1c</string>
+	<key>STORAGE_BUCKET</key>
+	<string>blink-11f1c.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false/>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false/>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true/>
+	<key>IS_GCM_ENABLED</key>
+	<true/>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true/>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:683697695003:ios:239a424a94eca2f9fa8bbe</string>
+</dict>
+</plist>

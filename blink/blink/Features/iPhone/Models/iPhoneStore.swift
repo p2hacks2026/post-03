@@ -36,9 +36,6 @@ final class iPhoneStore: ObservableObject {
     @Published var currentStatusText: String = "休憩中"
 
     // 前回比
-    @Published var blinkDiff: Int = 3           // +3 回/分
-    @Published var distanceDiff: Int = 3        // +3 cm
-    @Published var workDurationDiff: Int = -7   // -7 分
 
     // MARK: - レポート一覧用データ
     @Published var reportDateText: String = "12月6日"
@@ -84,21 +81,6 @@ final class iPhoneStore: ObservableObject {
             MetricPoint(label: "\(idx + 1)", value: val, isHighlighted: idx == values.count - 1)
         }
     }()
-
-    @Published var yearBlinkPoints: [MetricPoint] = [
-        MetricPoint(label: "1月", value: 12.5),
-        MetricPoint(label: "2月", value: 13.0),
-        MetricPoint(label: "3月", value: nil),
-        MetricPoint(label: "4月", value: 12.8),
-        MetricPoint(label: "5月", value: 13.4),
-        MetricPoint(label: "6月", value: 14.0),
-        MetricPoint(label: "7月", value: 13.9),
-        MetricPoint(label: "8月", value: 14.3),
-        MetricPoint(label: "9月", value: 13.7),
-        MetricPoint(label: "10月", value: 14.5),
-        MetricPoint(label: "11月", value: 13.4),
-        MetricPoint(label: "12月", value: 14.2, isHighlighted: true)
-    ]
 
     // MARK: - 設定画面用データ
     @Published var selectedCharacterName: String = "ブラウン"

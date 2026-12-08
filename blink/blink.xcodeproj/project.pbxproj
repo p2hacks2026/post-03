@@ -6,8 +6,25 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		3083EAE3CB8FA5FB7EC5B7BE /* MeYasumeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27092B9B885EFFD17C046AA8 /* MeYasumeWatchApp.swift */; };
+		4405AE795424D2B477A96C38 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92DA3B27CCB9C3A7A3AC7F75 /* Foundation.framework */; };
+		6350850E809162EA56172CD8 /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C83EED3D7039414F5B30D7C /* WatchRootView.swift */; };
+		6BE310028BC281395AFF378A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AAD2ACD34E4128F6E7511F27 /* Assets.xcassets */; };
+		F501CA20B6EAE4EF7E1E129F /* WatchMeerkatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */; };
+		B10000000000000000000004 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000001 /* FirebaseCore */; };
+		B10000000000000000000005 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* FirebaseAuth */; };
+		B10000000000000000000006 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000003 /* FirebaseFirestore */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
+		110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchMeerkatView.swift; sourceTree = "<group>"; };
+		27092B9B885EFFD17C046AA8 /* MeYasumeWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeYasumeWatchApp.swift; sourceTree = "<group>"; };
+		2C83EED3D7039414F5B30D7C /* WatchRootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchRootView.swift; sourceTree = "<group>"; };
+		8242248CF55C3EA854A3844F /* MeYasumeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MeYasumeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		92DA3B27CCB9C3A7A3AC7F75 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS11.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		A10000000000000000000001 /* blink.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = blink.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAD2ACD34E4128F6E7511F27 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = ../blink/Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -23,17 +40,57 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10000000000000000000004 /* FirebaseCore in Frameworks */,
+				B10000000000000000000005 /* FirebaseAuth in Frameworks */,
+				B10000000000000000000006 /* FirebaseFirestore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E39D799088B77472B548C5F4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4405AE795424D2B477A96C38 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		47303D1B0D5A7258764B3ACA /* watchOS */ = {
+			isa = PBXGroup;
+			children = (
+				92DA3B27CCB9C3A7A3AC7F75 /* Foundation.framework */,
+			);
+			name = watchOS;
+			sourceTree = "<group>";
+		};
+		7545076866AC7E37B6C59864 /* MeYasumeWatch */ = {
+			isa = PBXGroup;
+			children = (
+				27092B9B885EFFD17C046AA8 /* MeYasumeWatchApp.swift */,
+				2C83EED3D7039414F5B30D7C /* WatchRootView.swift */,
+				110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */,
+				AAD2ACD34E4128F6E7511F27 /* Assets.xcassets */,
+			);
+			path = MeYasumeWatch;
+			sourceTree = "<group>";
+		};
+		8E8A8BE9CC58F77DCFA773A9 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				47303D1B0D5A7258764B3ACA /* watchOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		A10000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000002 /* blink */,
 				A10000000000000000000005 /* Products */,
+				7545076866AC7E37B6C59864 /* MeYasumeWatch */,
+				8E8A8BE9CC58F77DCFA773A9 /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -41,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000001 /* blink.app */,
+				8242248CF55C3EA854A3844F /* MeYasumeWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -65,9 +123,29 @@
 			);
 			name = blink;
 			packageProductDependencies = (
+				B10000000000000000000001 /* FirebaseCore */,
+				B10000000000000000000002 /* FirebaseAuth */,
+				B10000000000000000000003 /* FirebaseFirestore */,
 			);
 			productName = blink;
 			productReference = A10000000000000000000001 /* blink.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D993A2A2D102858E5F7AC9F8 /* MeYasumeWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 11245287BF7369B7E67A7712 /* Build configuration list for PBXNativeTarget "MeYasumeWatch" */;
+			buildPhases = (
+				3AA5510993C700C971378845 /* Sources */,
+				E39D799088B77472B548C5F4 /* Frameworks */,
+				C4F5AEA75D76EA5E34AA5AB4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MeYasumeWatch;
+			productName = MeYasumeWatch;
+			productReference = 8242248CF55C3EA854A3844F /* MeYasumeWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -93,12 +171,16 @@
 				Base,
 			);
 			mainGroup = A10000000000000000000004;
+			packageReferences = (
+				B10000000000000000000007 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000005 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				A10000000000000000000006 /* blink */,
+				D993A2A2D102858E5F7AC9F8 /* MeYasumeWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -111,9 +193,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C4F5AEA75D76EA5E34AA5AB4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6BE310028BC281395AFF378A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		3AA5510993C700C971378845 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3083EAE3CB8FA5FB7EC5B7BE /* MeYasumeWatchApp.swift in Sources */,
+				6350850E809162EA56172CD8 /* WatchRootView.swift in Sources */,
+				F501CA20B6EAE4EF7E1E129F /* WatchMeerkatView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A10000000000000000000008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -124,6 +224,28 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		1B061757C47D854B4858B85F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink.gonzo;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 		A1000000000000000000000C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -149,6 +271,8 @@
 		A1000000000000000000000E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = BlinkMac.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = YES;
@@ -166,7 +290,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.meyasume;
+				INFOPLIST_FILE = FirebaseAppInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -179,6 +304,8 @@
 		A1000000000000000000000F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = BlinkMac.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = YES;
@@ -195,7 +322,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.meyasume;
+				INFOPLIST_FILE = FirebaseAppInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -205,9 +333,39 @@
 			};
 			name = Release;
 		};
+		A1A8B323EB080A83EBC9BDAA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink.gonzo;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		11245287BF7369B7E67A7712 /* Build configuration list for PBXNativeTarget "MeYasumeWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1B061757C47D854B4858B85F /* Release */,
+				A1A8B323EB080A83EBC9BDAA /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A10000000000000000000007 /* Build configuration list for PBXNativeTarget "blink" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -227,6 +385,35 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B10000000000000000000007 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B10000000000000000000001 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000007 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		B10000000000000000000002 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000007 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		B10000000000000000000003 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000007 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A1000000000000000000000A /* Project object */;
 }

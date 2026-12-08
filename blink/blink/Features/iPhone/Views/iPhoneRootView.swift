@@ -2,6 +2,8 @@ import SwiftUI
 
 struct iPhoneRootView: View {
     @StateObject private var store = iPhoneStore()
+    @StateObject private var history = SessionHistory()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: iPhoneTab = .home
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
@@ -21,6 +23,12 @@ struct iPhoneRootView: View {
         }
     }
 
+    private struct HistoryRequest: Equatable {
+        let phase: ScenePhase
+        let isSettings: Bool
+        let reloadCount: Int
+    }
+
     private var mainInterface: some View {
         ZStack(alignment: .bottom) {
             iPhoneTheme.background.ignoresSafeArea()
@@ -28,7 +36,7 @@ struct iPhoneRootView: View {
             Group {
                 switch selectedTab {
                 case .home:
-                    HomeView(store: store)
+                    HomeView(store: store, history: history)
                 case .report:
                     NavigationStack {
                         ReportView(store: store, selectedTab: $selectedTab)
@@ -40,6 +48,10 @@ struct iPhoneRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             FloatingTabBar(selectedTab: $selectedTab)
+        }
+        .task(id: HistoryRequest(phase: scenePhase, isSettings: selectedTab == .settings, reloadCount: history.reloadCount)) {
+            guard scenePhase == .active, selectedTab != .settings else { return }
+            await history.loadLatest()
         }
     }
 }
