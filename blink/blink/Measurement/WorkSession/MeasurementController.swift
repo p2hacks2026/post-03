@@ -22,6 +22,7 @@ final class MeasurementController: ObservableObject {
     private var session: MeasurementSession?
     private var runID: UUID?
     private var runBlinkCount = 0
+    private var blinkTimes: [Date] = []
     private var lastProximitySampleTime: TimeInterval?
     private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
@@ -42,6 +43,16 @@ final class MeasurementController: ObservableObject {
         return Int(duration.components.seconds)
     }
 
+    var blinksInLastMinute: Int {
+        let cutoff = Date.now.addingTimeInterval(-60)
+        return blinkTimes.count { $0 >= cutoff }
+    }
+
+    var secondsSinceLastBlink: Int? {
+        guard let lastBlink = blinkTimes.last else { return nil }
+        return max(0, Int(Date.now.timeIntervalSince(lastBlink)))
+    }
+
     func loadLatest() async {
         do {
             let record = try await store.latest()
@@ -54,6 +65,7 @@ final class MeasurementController: ObservableObject {
     func start() {
         guard !hasSession, !isChanging else { return }
         blinkCount = 0
+        blinkTimes.removeAll()
         lastProximitySampleTime = nil
         frameCount = 0
         previousWorkDuration = .zero
@@ -243,8 +255,14 @@ final class MeasurementController: ObservableObject {
         }
 
         if let count = result?.count, count > runBlinkCount {
-            blinkCount += count - runBlinkCount
+            let newBlinks = count - runBlinkCount
+            blinkCount += newBlinks
             runBlinkCount = count
+            // The service reports a cumulative count; timestamp each newly observed blink
+            // at the frame time that delivered this update.
+            blinkTimes.append(contentsOf: repeatElement(time, count: newBlinks))
+            let cutoff = time.addingTimeInterval(-60)
+            blinkTimes.removeAll { $0 < cutoff }
             // 応答が欠けた場合、時刻が特定できる最新の瞬きだけを記録する。
             session?.events.append(.init(occurredAt: time, kind: .blink))
         }
