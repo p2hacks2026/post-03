@@ -1,5 +1,3 @@
-import FirebaseAuth
-import FirebaseCore
 import FirebaseFirestore
 import Foundation
 
@@ -54,14 +52,7 @@ struct DailyBlinkReport {
     }
 
     var averageRate: Double? {
-        Self.average(for: buckets)
-    }
-
-    private static func average(for buckets: [BlinkTimeBucket]) -> Double? {
-        let seconds = buckets.reduce(0) { $0 + $1.measuredSeconds }
-        guard seconds > 0 else { return nil }
-        let blinks = buckets.reduce(0) { $0 + $1.blinkCount }
-        return Double(blinks) * 60 / seconds
+        BlinkReportData.average(for: buckets)
     }
 
     /// セッションをまたいでも同じ時刻の枠は1つにまとめる。
@@ -71,18 +62,11 @@ struct DailyBlinkReport {
               let previousDay = calendar.dateInterval(of: .day, for: day.start.addingTimeInterval(-1)) else {
             return Self(buckets: [], previousDayRate: nil)
         }
-        let snapshot = try await Firestore.firestore()
-            .collection("users").document(uid)
-            .collection("sessionSummaries")
-            .whereField("endedAt", isGreaterThan: Timestamp(date: previousDay.start))
-            .getDocuments()
-
-        var buckets: [Date: BlinkTimeBucket] = [:]
+        let sessions = try await BlinkReportData.sessions(for: uid, endingAfter: previousDay.start)
+        let buckets = BlinkReportData.buckets(in: previousDay.start..<day.end, from: sessions)
         var metrics = DayMetrics()
         var previousDayMetrics = DayMetrics()
-        for doc in snapshot.documents {
-            let data = doc.data()
-            guard data["isTest"] as? Bool != true else { continue }
+        for data in sessions {
             if let startedAt = (data["startedAt"] as? Timestamp)?.dateValue() {
                 if startedAt >= day.start, startedAt < day.end {
                     metrics.add(data, startedAt: startedAt)
@@ -90,20 +74,10 @@ struct DailyBlinkReport {
                     previousDayMetrics.add(data, startedAt: startedAt)
                 }
             }
-            guard let stored = data["buckets"] as? [[String: Any]] else { continue }
-            for item in stored {
-                guard let timestamp = item["startedAt"] as? Timestamp,
-                      let count = item["blinkCount"] as? Int, count >= 0,
-                      let seconds = item["measuredSeconds"] as? Double, seconds.isFinite, seconds > 0 else { continue }
-                let start = timestamp.dateValue()
-                guard start >= previousDay.start, start < day.end else { continue }
-                buckets[start, default: BlinkTimeBucket(startedAt: start)].blinkCount += count
-                buckets[start, default: BlinkTimeBucket(startedAt: start)].measuredSeconds += seconds
-            }
         }
         return Self(
-            buckets: buckets.values.filter { $0.startedAt >= day.start }.sorted { $0.startedAt < $1.startedAt },
-            previousDayRate: average(for: buckets.values.filter { $0.startedAt < day.start }),
+            buckets: buckets.filter { $0.startedAt >= day.start }.sorted { $0.startedAt < $1.startedAt },
+            previousDayRate: BlinkReportData.average(for: buckets.filter { $0.startedAt < day.start }),
             metrics: metrics,
             previousDayMetrics: previousDayMetrics
         )
