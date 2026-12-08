@@ -6,7 +6,6 @@ struct ContentView: View {
     @ObservedObject var measurement: MeasurementController
     @ObservedObject var meerkatOverlay: MeerkatOverlayManager
     @AppStorage("manualDailyWorkMinutes") private var manualDailyWorkMinutes = 0.0
-    @AppStorage("faceDistanceCalibrationInputCm") private var faceDistanceCalibrationCm = 50.0
     #if DEBUG
     @State private var showsMeerkatAudit = false
     #endif
@@ -98,27 +97,12 @@ struct ContentView: View {
                     Button("基準を記録し直す", action: measurement.recalibrateProximity)
                 }
                 HStack(spacing: 12) {
-                    Text(measurement.faceDistanceCm.map { String(format: "画面との距離：約%.0fcm", $0) } ?? "画面との距離：--")
+                    Text(measurement.faceDistanceCm.map { String(format: "顔と画面との距離の目安：約%.0fcm", $0) } ?? "顔と画面との距離の目安：--")
                         .monospacedDigit()
-                    Text(measurement.hasFaceDistanceCalibration ? "補正済み" : "未補正の概算")
+                    Text("固定補正：−3cm")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                HStack(spacing: 8) {
-                    TextField("補正距離", value: $faceDistanceCalibrationCm, format: .number)
-                        .frame(width: 90)
-                    Text("cm")
-                    Button("この距離で補正") {
-                        measurement.calibrateFaceDistance(to: faceDistanceCalibrationCm)
-                    }
-                    .disabled(measurement.eyeDetection?.irisDiameterPixels == nil || faceDistanceCalibrationCm <= 0)
-                    Button("補正をリセット", action: measurement.resetFaceDistanceCalibration)
-                        .disabled(!measurement.hasFaceDistanceCalibration)
-                }
-                .controlSize(.small)
-                Text("補正値はこのMacに保存され、次回以降も使われます。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             if let latest = measurement.latestRecord {
                 let count = latest.events.count(where: { $0.kind == .blink })

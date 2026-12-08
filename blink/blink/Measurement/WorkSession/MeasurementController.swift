@@ -44,8 +44,6 @@ final class MeasurementController: ObservableObject {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
     }
-    var hasFaceDistanceCalibration: Bool { faceDistanceEstimator.hasSavedCalibration }
-
     var blinksInLastMinute: Int {
         let cutoff = Date.now.addingTimeInterval(-60)
         return blinkTimes.count { $0 >= cutoff }
@@ -77,22 +75,6 @@ final class MeasurementController: ObservableObject {
 
     func recalibrateProximity() {
         proximity = ProximityDetector()
-    }
-
-    @discardableResult
-    func calibrateFaceDistance(to distanceCm: Double) -> Bool {
-        let calibrated = faceDistanceEstimator.calibrate(
-            irisDiameterPixels: eyeDetection?.irisDiameterPixels,
-            imageWidth: eyeDetection?.imageWidth,
-            distanceCm: distanceCm
-        )
-        if calibrated { faceDistanceCm = distanceCm }
-        return calibrated
-    }
-
-    func resetFaceDistanceCalibration() {
-        faceDistanceEstimator.resetCalibration()
-        faceDistanceCm = nil
     }
 
     func resume() {
