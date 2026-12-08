@@ -125,9 +125,8 @@ struct ReportDetailView: View {
                 // 下部サマリーカード
                 if selectedPeriod == .day {
                     HStack(spacing: 14) {
-                        // TODO: Assetsにキャラクター顔アイコンを追加したら差し替え
-                        Text("🐵")
-                            .font(.system(size: 36))
+                        MeerkatFaceView()
+                            .frame(width: 36, height: 36)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(isToday ? "今日の計測" : "この日の計測")
                                 .font(.subheadline.bold())

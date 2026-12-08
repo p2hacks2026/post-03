@@ -79,3 +79,22 @@ struct MeerkatStaticView: View {
         }
     }
 }
+
+struct MeerkatFaceView: View {
+    var color: MeerkatColor = .brown
+
+    var body: some View {
+        let head = PartGeometry.all[.headBase]!.size
+        let eyes = PartGeometry.all[.eyesOpen]!.size
+
+        Image(color.assetName(for: .headBase, crouched: false), bundle: .main)
+            .resizable()
+            .aspectRatio(head.width / head.height, contentMode: .fit)
+            .overlay {
+                Image(color.assetName(for: .eyesOpen, crouched: false), bundle: .main)
+                    .resizable()
+                    .scaleEffect(x: eyes.width / head.width, y: eyes.height / head.height)
+            }
+            .accessibilityLabel("ミーアキャット")
+    }
+}
