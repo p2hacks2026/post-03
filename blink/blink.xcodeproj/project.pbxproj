@@ -30,8 +30,6 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000002 /* blink */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = blink;
 			sourceTree = "<group>";
 		};
@@ -75,7 +73,6 @@
 				110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */,
 				AAD2ACD34E4128F6E7511F27 /* Assets.xcassets */,
 			);
-			name = MeYasumeWatch;
 			path = MeYasumeWatch;
 			sourceTree = "<group>";
 		};
@@ -233,10 +230,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink.gonzo;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
@@ -276,10 +274,9 @@
 			buildSettings = {
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = BlinkMac.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = FirebaseAppInfo.plist;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				ENABLE_APP_SANDBOX = YES;
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
@@ -295,7 +292,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink;
+				INFOPLIST_FILE = FirebaseAppInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -310,10 +308,9 @@
 			buildSettings = {
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = BlinkMac.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = FirebaseAppInfo.plist;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				ENABLE_APP_SANDBOX = YES;
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_RESOURCE_ACCESS_CAMERA = YES;
@@ -328,7 +325,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink;
+				INFOPLIST_FILE = FirebaseAppInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -344,10 +342,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink.gonzo;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
@@ -390,6 +389,7 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		B10000000000000000000007 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
