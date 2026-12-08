@@ -5,6 +5,7 @@ struct ContentView: View {
     #if os(macOS)
     @ObservedObject var measurement: MeasurementController
     @ObservedObject var meerkatOverlay: MeerkatOverlayManager
+    @AppStorage("manualDailyWorkMinutes") private var manualDailyWorkMinutes = 0.0
     #if DEBUG
     @State private var showsMeerkatAudit = false
     #endif
@@ -35,6 +36,22 @@ struct ContentView: View {
                 }
                 .monospacedDigit()
             }
+            HStack(spacing: 8) {
+                Text("当日の累計作業時間")
+                TextField(
+                    "分",
+                    value: Binding(
+                        get: { manualDailyWorkMinutes },
+                        set: { manualDailyWorkMinutes = max(0, $0) }
+                    ),
+                    format: .number
+                )
+                .frame(width: 100)
+                Text("分")
+            }
+            Text("入力値はこの端末に保存されます。疲労度計算にはまだ使用しません。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if measurement.capture != nil {
                 Text("最後の操作から：\(measurement.secondsSinceLastInput)秒")
                     .monospacedDigit()
@@ -49,16 +66,20 @@ struct ContentView: View {
                 }
             }
             if measurement.capture != nil {
-                if let result = measurement.eyeDetection {
-                    Text(result.contours.count == 2 ? "目の検出：2 / 2" : "未計測：両目の検出を待っています")
-                    if let interval = result.interval {
-                        Text("直近の間隔：\(interval.formatted(.number.precision(.fractionLength(2)))) 秒")
+                HStack(spacing: 16) {
+                    if let result = measurement.eyeDetection {
+                        Text(result.contours.count == 2 ? "目の検出：2 / 2" : "目の検出：未計測")
+                        Text(result.interval.map {
+                            "直近の間隔：\($0.formatted(.number.precision(.fractionLength(2))))秒"
+                        } ?? "直近の間隔：--")
+                    } else {
+                        Text("目の検出：MediaPipeの結果待ち")
+                        Text("直近の間隔：--")
                     }
-                } else {
-                    Text("未計測：MediaPipeの結果を待っています")
+                    Text("瞬き：\(measurement.blinkCount)回")
                 }
+                .monospacedDigit()
             }
-            Text("瞬き：\(measurement.blinkCount) 回")
             Text("受信フレーム数：\(measurement.frameCount)")
                 .monospacedDigit()
             if measurement.capture != nil {
@@ -73,9 +94,11 @@ struct ContentView: View {
                         .font(.title)
                         .foregroundStyle(.red)
                 }
-                Text(measurement.proximity.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
-                    .monospacedDigit()
-                Button("基準を記録し直す", action: measurement.recalibrateProximity)
+                HStack(spacing: 12) {
+                    Text(measurement.proximity.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
+                        .monospacedDigit()
+                    Button("基準を記録し直す", action: measurement.recalibrateProximity)
+                }
             }
             if let latest = measurement.latestRecord {
                 let count = latest.events.count(where: { $0.kind == .blink })
