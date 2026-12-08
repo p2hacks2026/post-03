@@ -14,6 +14,8 @@ EYE_CONTOURS = (
     (33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246),
     (362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398),
 )
+# MediaPipe Face Landmarker iris boundary points (left and right iris).
+IRIS_DIAMETER_PAIRS = ((469, 471), (474, 476))
 # 目尻・目頭と、上下のまぶたの対応する2組。縦幅を横幅で割って距離の影響を抑える。
 EYE_RATIOS = ((33, 133, 160, 144, 158, 153), (362, 263, 385, 380, 387, 373))
 CLOSED_RATIO = 0.19
@@ -91,16 +93,23 @@ class BlinkAnalyzer:
 
         contours = []
         ratio = None
+        iris_diameter_px = None
         if faces:
             # 比率は画素座標で求め、描画用の座標は画像の縦横に依存しない形式で返す。
             points = [(point.x * width, point.y * height) for point in faces[0]]
             left, right = (eye_ratio(points, indices) for indices in EYE_RATIOS)
             if left is not None and right is not None:
                 ratio = (left + right) / 2
+            if len(points) > max(index for pair in IRIS_DIAMETER_PAIRS for index in pair):
+                iris_diameter_px = sum(
+                    dist(points[left], points[right])
+                    for left, right in IRIS_DIAMETER_PAIRS
+                ) / len(IRIS_DIAMETER_PAIRS)
             contours = [[(faces[0][i].x, faces[0][i].y) for i in indices] for indices in EYE_CONTOURS]
         self.counter.update(ratio, now)
         return {"hasFace": bool(faces), "contours": contours, "ratio": ratio,
-                "count": self.counter.count, "interval": self.counter.interval}
+                "count": self.counter.count, "interval": self.counter.interval,
+                "irisDiameterPixels": iris_diameter_px, "imageWidth": width}
 
 
 def main() -> None:
