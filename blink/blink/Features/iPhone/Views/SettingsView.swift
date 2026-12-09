@@ -31,9 +31,8 @@ struct SettingsView: View {
 
                 // キャラクター選択カード
                 HStack(spacing: 16) {
-                    // TODO: Assetsにキャラクター顔アイコンを追加したら差し替え
-                    Text("🐵")
-                        .font(.system(size: 44))
+                    MeerkatFaceView()
+                        .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("キャラクター")
                             .font(.headline.bold())
