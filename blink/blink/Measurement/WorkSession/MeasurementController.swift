@@ -13,6 +13,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var capture: CameraCapture?
     @Published private(set) var eyeDetection: MediaPipeBlinkResult?
     @Published private(set) var proximity = ProximityDetector()
+    @Published private(set) var faceDistanceCm: Double?
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
     @Published private(set) var secondsSinceLastInput = 0
@@ -26,6 +27,8 @@ final class MeasurementController: ObservableObject {
     private var session: MeasurementSession?
     private var runID: UUID?
     private var runBlinkCount = 0
+    private var blinkTimestamps: [Date] = []
+    private var faceDistanceEstimator = FaceDistanceEstimator()
     private var lastProximitySampleTime: TimeInterval?
     private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
@@ -45,6 +48,14 @@ final class MeasurementController: ObservableObject {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
     }
+    var blinksInLastMinute: Int {
+        let cutoff = Date.now.addingTimeInterval(-60)
+        return blinkTimestamps.count { $0 >= cutoff }
+    }
+    var secondsSinceLastBlink: Int? {
+        guard let lastBlink = blinkTimestamps.last else { return nil }
+        return max(0, Int(Date.now.timeIntervalSince(lastBlink)))
+    }
 
     func loadLatest() async {
         do {
@@ -58,6 +69,7 @@ final class MeasurementController: ObservableObject {
     func start() {
         guard !hasSession, !isChanging else { return }
         blinkCount = 0
+        blinkTimestamps.removeAll()
         lastProximitySampleTime = nil
         frameCount = 0
         previousWorkDuration = .zero
@@ -159,6 +171,8 @@ final class MeasurementController: ObservableObject {
                 session = MeasurementSession(id: id, startedAt: now, timeZoneID: TimeZone.current.identifier)
             }
             recalibrateProximity()
+            faceDistanceEstimator.reset()
+            faceDistanceCm = nil
             runBlinkCount = 0
             isTracking = false
             eyeDetection = nil
@@ -246,6 +260,10 @@ final class MeasurementController: ObservableObject {
 
     private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {
         eyeDetection = result
+        faceDistanceCm = faceDistanceEstimator.update(
+            irisDiameterPixels: result?.irisDiameterPixels,
+            imageWidth: result?.imageWidth
+        )
         let tracking = result?.contours.count == 2
         if tracking != isTracking {
             session?.events.append(.init(occurredAt: time, kind: tracking ? .trackingRestored : .trackingLost))
@@ -253,8 +271,12 @@ final class MeasurementController: ObservableObject {
         }
 
         if let count = result?.count, count > runBlinkCount {
-            blinkCount += count - runBlinkCount
+            let newlyDetectedBlinks = count - runBlinkCount
+            blinkCount += newlyDetectedBlinks
             runBlinkCount = count
+            blinkTimestamps.append(contentsOf: repeatElement(time, count: newlyDetectedBlinks))
+            let cutoff = time.addingTimeInterval(-60)
+            blinkTimestamps.removeAll { $0 < cutoff }
             // 応答が欠けた場合、時刻が特定できる最新の瞬きだけを記録する。
             session?.events.append(.init(occurredAt: time, kind: .blink))
         }

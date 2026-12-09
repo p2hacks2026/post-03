@@ -29,8 +29,11 @@ struct ContentView: View {
             Text(measurement.status)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let seconds = measurement.workSeconds
-                Text("連続作業：\(seconds / 60)分 \(seconds % 60)秒")
-                    .monospacedDigit()
+                HStack(spacing: 16) {
+                    Text("連続作業：\(seconds / 60)分 \(seconds % 60)秒")
+                    Text(String(format: "分換算：%.2f分", Double(seconds) / 60))
+                }
+                .monospacedDigit()
             }
             if measurement.capture != nil {
                 Text("最後の操作から：\(measurement.secondsSinceLastInput)秒")
@@ -47,6 +50,17 @@ struct ContentView: View {
                 }
             }
             Text("瞬き：\(measurement.blinkCount) 回")
+            if measurement.capture != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    HStack(spacing: 16) {
+                        Text("直近60秒の瞬き：\(measurement.blinksInLastMinute)回")
+                        Text(measurement.secondsSinceLastBlink.map {
+                            "最後の瞬きから：\($0)秒"
+                        } ?? "最後の瞬きから：--")
+                    }
+                    .monospacedDigit()
+                }
+            }
             Text("受信フレーム数：\(measurement.frameCount)")
                 .monospacedDigit()
             if measurement.capture != nil {
@@ -62,6 +76,10 @@ struct ContentView: View {
                         .foregroundStyle(.red)
                 }
                 Text(measurement.proximity.ratio.map { String(format: "基準比：%.2f倍", $0) } ?? "基準比：--")
+                    .monospacedDigit()
+                Text(measurement.faceDistanceCm.map {
+                    String(format: "顔と画面との距離の目安：約%.0fcm", $0)
+                } ?? "顔と画面との距離の目安：--")
                     .monospacedDigit()
                 Button("基準を記録し直す", action: measurement.recalibrateProximity)
             }

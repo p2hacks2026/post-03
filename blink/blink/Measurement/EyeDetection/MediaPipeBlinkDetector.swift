@@ -12,6 +12,8 @@ nonisolated struct MediaPipeBlinkResult: Decodable, Sendable {
     let contours: [[CGPoint]]
     let count: Int
     let interval: Double?
+    let irisDiameterPixels: Double?
+    let imageWidth: Int?
 }
 
 nonisolated final class MediaPipeBlinkDetector: Sendable {
