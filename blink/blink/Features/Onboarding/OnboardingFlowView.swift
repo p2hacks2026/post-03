@@ -53,7 +53,7 @@ struct OnboardingFlowView: View {
     @State private var signInError: String?
     @State private var appleSignInNonce: String?
     @State private var isSigningInWithApple = false
-    @State private var contentVisible = false
+    @State private var pageDirection = 1.0
 
     private enum CameraState: Equatable {
         case notRequested, requesting, allowed, denied
@@ -66,11 +66,7 @@ struct OnboardingFlowView: View {
             if step == .splash {
                 splash
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
-            } else {
-                page
-                    .opacity(contentVisible ? 1 : 0)
-                    .offset(x: contentVisible ? 0 : 18)
-            }
+            } else { page }
         }
         .task {
             selectedPersonality = NotificationPersonality(rawValue: savedPersonality) ?? .balanced
@@ -103,7 +99,7 @@ struct OnboardingFlowView: View {
     private var splash: some View {
         SplashMeerkatView(reduceMotion: reduceMotion)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Me-yasume")
+            .accessibilityLabel("Bl!nk")
     }
 
     private var page: some View {
@@ -136,22 +132,32 @@ struct OnboardingFlowView: View {
             .frame(height: 44)
             .padding(.horizontal)
 
-            Group {
-                switch step {
-                case .welcome: welcomePage
-                case .blink: blinkPage
-                case .personality: personalityPage
-                case .signIn: signInPage
-                case .ready: readyPage
-                case .splash: EmptyView()
+            ZStack {
+                Group {
+                    switch step {
+                    case .welcome: welcomePage
+                    case .blink: blinkPage
+                    case .personality: personalityPage
+                    case .signIn: signInPage
+                    case .ready: readyPage
+                    case .splash: EmptyView()
+                    }
                 }
+                .id(step)
+                .transition(pageTransition)
             }
-            .id(step)
-            .transition(.asymmetric(
-                insertion: .opacity.combined(with: .move(edge: .trailing)),
-                removal: .opacity.combined(with: .move(edge: .leading))
-            ))
         }
+    }
+
+    private var pageTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .offset(x: 34 * pageDirection, y: 0))
+                .combined(with: .scale(scale: 0.992)),
+            removal: .opacity
+                .combined(with: .offset(x: -18 * pageDirection, y: 0))
+        )
     }
 
     private var welcomePage: some View {
@@ -323,14 +329,11 @@ struct OnboardingFlowView: View {
     private func transition(to next: Step) {
         if reduceMotion {
             step = next
-            contentVisible = true
             return
         }
-        withAnimation(.easeInOut(duration: 0.24)) { contentVisible = false }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
+        pageDirection = next.rawValue >= step.rawValue ? 1 : -1
+        withAnimation(.smooth(duration: 0.54, extraBounce: 0.04)) {
             step = next
-            withAnimation(.spring(response: 0.62, dampingFraction: 0.82)) { contentVisible = true }
         }
     }
 
@@ -505,7 +508,7 @@ private struct SplashMeerkatView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("Me-yasume")
+            Text("Bl!nk")
                 .font(.system(size: 38, weight: .bold, design: .rounded))
                 .foregroundStyle(iPhoneTheme.textPrimary)
                 .blur(radius: appeared ? 0 : 9)
@@ -543,10 +546,11 @@ private struct LivingMeerkatView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
+    @State private var animationOrigin = Date.now
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 12.0 : 1.0 / 60.0)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
+            let time = max(0, timeline.date.timeIntervalSince(animationOrigin))
             let blinkDuration = mood == .happy ? 2.25 : (emphasizesBlink ? 2.7 : 4.6)
             let blinkCycle = time.truncatingRemainder(dividingBy: blinkDuration)
             let blinkStart = mood == .happy ? 1.82 : blinkDuration - 0.22
@@ -580,6 +584,7 @@ private struct LivingMeerkatView: View {
         .opacity(entrance && !entered ? 0.15 : 1)
         .scaleEffect(x: 1, y: entrance && !entered ? 0.86 : 1, anchor: .bottom)
         .task {
+            animationOrigin = .now
             guard entrance else { entered = true; return }
             if reduceMotion {
                 entered = true
@@ -754,10 +759,11 @@ private struct OnboardingMeerkatRig: View {
 private struct PeekingMeerkatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
+    @State private var animationOrigin = Date.now
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 12.0 : 1.0 / 60.0)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
+            let time = max(0, timeline.date.timeIntervalSince(animationOrigin))
             let sway = reduceMotion ? 0 : sin(time * 1.65)
             let breath = reduceMotion ? 0 : sin(time * 2.1)
 
@@ -792,6 +798,7 @@ private struct PeekingMeerkatView: View {
         .frame(width: 310, height: 270)
         .clipped()
         .task {
+            animationOrigin = .now
             if reduceMotion {
                 appeared = true
             } else {
