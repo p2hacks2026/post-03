@@ -17,6 +17,10 @@ import AppKit
     @StateObject private var meerkatOverlay = MeerkatOverlayManager()
     #endif
 
+    init() {
+        configureFirebase()
+    }
+
     var body: some Scene {
         WindowGroup {
             #if os(iOS)

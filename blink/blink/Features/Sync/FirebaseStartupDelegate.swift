@@ -24,11 +24,27 @@ final class FirebaseStartupDelegate: NSObject, NSApplicationDelegate {
 #endif
 
 @MainActor
-private func configureFirebase() {
-    guard FirebaseApp.app() == nil,
-          let path = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
-          let options = FirebaseOptions(contentsOfFile: path),
-          options.bundleID == Bundle.main.bundleIdentifier else { return }
+private var didConfigureFirebase = false
+
+@MainActor
+func configureFirebase() {
+    guard !didConfigureFirebase else { return }
+    guard let path = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
+          let options = FirebaseOptions(contentsOfFile: path) else {
+        NSLog("Firebase configuration failed: GoogleService-Info.plist was not found or could not be read.")
+        return
+    }
+
+    let appBundleID = Bundle.main.bundleIdentifier
+    guard options.bundleID == appBundleID else {
+        NSLog(
+            "Firebase configuration failed: app bundle ID %@ does not match GoogleService-Info.plist bundle ID %@.",
+            appBundleID ?? "<missing>",
+            options.bundleID
+        )
+        return
+    }
 
     FirebaseApp.configure(options: options)
+    didConfigureFirebase = true
 }
