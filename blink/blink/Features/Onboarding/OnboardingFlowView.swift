@@ -1,6 +1,10 @@
 #if os(iOS)
 import AuthenticationServices
 import AVFoundation
+import CryptoKit
+import FirebaseAuth
+import FirebaseCore
+import Security
 import SwiftUI
 
 enum NotificationPersonality: String, CaseIterable, Identifiable {
@@ -47,6 +51,8 @@ struct OnboardingFlowView: View {
     @State private var selectedPersonality = NotificationPersonality.balanced
     @State private var cameraState: CameraState = .notRequested
     @State private var signInError: String?
+    @State private var appleSignInNonce: String?
+    @State private var isSigningInWithApple = false
     @State private var contentVisible = false
 
     private enum CameraState: Equatable {
@@ -238,24 +244,27 @@ struct OnboardingFlowView: View {
             LivingMeerkatView(pose: .sign)
         } customAction: {
             SignInWithAppleButton(.continue) { request in
+                let nonce = Self.randomNonceString()
+                appleSignInNonce = nonce
+                signInError = nil
                 request.requestedScopes = [.fullName, .email]
+                request.nonce = Self.sha256(nonce)
             } onCompletion: { result in
-                switch result {
-                case .success(let authorization):
-                    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-                        signInError = "認証情報を読み取れませんでした。"
-                        return
-                    }
-                    appleAccountUserIdentifier = credential.user
-                    transition(to: .ready)
-                case .failure(let error):
-                    signInError = error.localizedDescription
+                Task { @MainActor in
+                    await completeAppleSignIn(result)
                 }
             }
             .signInWithAppleButtonStyle(.black)
             .frame(height: 52)
             .clipShape(.rect(cornerRadius: 14))
+            .disabled(isSigningInWithApple)
+            .opacity(isSigningInWithApple ? 0.65 : 1)
             .accessibilityHint("Apple Accountで記録の引き継ぎを設定します")
+
+            if isSigningInWithApple {
+                ProgressView("接続中…")
+                    .font(.footnote)
+            }
         }
     }
 
@@ -322,6 +331,87 @@ struct OnboardingFlowView: View {
             try? await Task.sleep(for: .milliseconds(150))
             step = next
             withAnimation(.spring(response: 0.62, dampingFraction: 0.82)) { contentVisible = true }
+        }
+    }
+
+    @MainActor
+    private func completeAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
+        guard !isSigningInWithApple else { return }
+        isSigningInWithApple = true
+        defer {
+            isSigningInWithApple = false
+            appleSignInNonce = nil
+        }
+
+        do {
+            guard FirebaseApp.app() != nil else {
+                throw AppleSignInError.firebaseNotConfigured
+            }
+            guard case .success(let authorization) = result,
+                  let appleCredential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let nonce = appleSignInNonce,
+                  let tokenData = appleCredential.identityToken,
+                  let idToken = String(data: tokenData, encoding: .utf8) else {
+                if case .failure(let error) = result { throw error }
+                throw AppleSignInError.invalidCredential
+            }
+
+            let firebaseCredential = OAuthProvider.appleCredential(
+                withIDToken: idToken,
+                rawNonce: nonce,
+                fullName: appleCredential.fullName
+            )
+            _ = try await Auth.auth().signIn(with: firebaseCredential)
+            appleAccountUserIdentifier = appleCredential.user
+            transition(to: .ready)
+        } catch {
+            if let authorizationError = error as? ASAuthorizationError,
+               authorizationError.code == .canceled {
+                return
+            }
+            signInError = error.localizedDescription
+        }
+    }
+
+    private static func sha256(_ input: String) -> String {
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func randomNonceString(length: Int = 32) -> String {
+        precondition(length > 0)
+        let characters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var result = ""
+        var remainingLength = length
+
+        while remainingLength > 0 {
+            var randomBytes = [UInt8](repeating: 0, count: 16)
+            let status = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
+            guard status == errSecSuccess else {
+                fatalError("Unable to generate a secure nonce. OSStatus: \(status)")
+            }
+
+            for random in randomBytes where remainingLength > 0 {
+                if Int(random) < characters.count {
+                    result.append(characters[Int(random)])
+                    remainingLength -= 1
+                }
+            }
+        }
+        return result
+    }
+}
+
+private enum AppleSignInError: LocalizedError {
+    case firebaseNotConfigured
+    case invalidCredential
+
+    var errorDescription: String? {
+        switch self {
+        case .firebaseNotConfigured:
+            "Firebaseの設定を読み込めませんでした。"
+        case .invalidCredential:
+            "Apple Accountの認証情報を読み取れませんでした。"
         }
     }
 }
