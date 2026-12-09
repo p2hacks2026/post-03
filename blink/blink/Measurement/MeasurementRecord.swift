@@ -28,6 +28,9 @@ nonisolated struct MeasurementEvent: Codable, Sendable {
 
     /// 顔の幅を基準姿勢での幅で割った倍率。基準比のサンプルにだけ入る。
     var proximityRatio: Double? = nil
+
+    /// 顔と画面との距離の目安（cm）。距離計算ができないサンプルでは nil。
+    var proximityDistanceCm: Double? = nil
 }
 
 nonisolated enum MeasurementEventKind: String, Codable, Sendable {

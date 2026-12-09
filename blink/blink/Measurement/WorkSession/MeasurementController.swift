@@ -13,6 +13,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var capture: CameraCapture?
     @Published private(set) var eyeDetection: MediaPipeBlinkResult?
     @Published private(set) var proximity = ProximityDetector()
+    @Published private(set) var faceDistanceCm: Double?
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
     @Published private(set) var secondsSinceLastInput = 0
@@ -26,6 +27,8 @@ final class MeasurementController: ObservableObject {
     private var session: MeasurementSession?
     private var runID: UUID?
     private var runBlinkCount = 0
+    private var blinkTimestamps: [Date] = []
+    private var faceDistanceEstimator = FaceDistanceEstimator()
     private var lastProximitySampleTime: TimeInterval?
     private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
@@ -45,6 +48,51 @@ final class MeasurementController: ObservableObject {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
     }
+    var blinksInLastMinute: Int {
+        let cutoff = Date.now.addingTimeInterval(-60)
+        return blinkTimestamps.count { $0 >= cutoff }
+    }
+    var secondsSinceLastBlink: Int? {
+        guard let lastBlink = blinkTimestamps.last else { return nil }
+        return max(0, Int(Date.now.timeIntervalSince(lastBlink)))
+    }
+    var latestBreakSummary: String? {
+        guard let events = (session ?? latestRecord)?.events else { return nil }
+        var breakStartedAt: Date?
+        var latestSummary: String?
+
+        for event in events {
+            switch event.kind {
+            case .breakStarted:
+                breakStartedAt = event.occurredAt
+            case .breakEnded:
+                guard let start = breakStartedAt else { continue }
+                let duration = max(0, event.occurredAt.timeIntervalSince(start))
+                let category: String
+                if duration < 20 {
+                    category = "判定対象外"
+                } else if duration < 10 * 60 {
+                    category = "小休憩"
+                } else {
+                    category = "長休憩"
+                }
+
+                latestSummary = "休憩時間：\(Self.formatBreakDuration(duration))、判定：\(category)"
+                breakStartedAt = nil
+            default:
+                break
+            }
+        }
+        return latestSummary
+    }
+
+    private static func formatBreakDuration(_ duration: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(duration))
+        guard totalSeconds >= 60 else { return "\(totalSeconds)秒" }
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        return seconds == 0 ? "\(minutes)分" : "\(minutes)分\(seconds)秒"
+    }
 
     func loadLatest() async {
         do {
@@ -58,6 +106,7 @@ final class MeasurementController: ObservableObject {
     func start() {
         guard !hasSession, !isChanging else { return }
         blinkCount = 0
+        blinkTimestamps.removeAll()
         lastProximitySampleTime = nil
         frameCount = 0
         previousWorkDuration = .zero
@@ -159,6 +208,8 @@ final class MeasurementController: ObservableObject {
                 session = MeasurementSession(id: id, startedAt: now, timeZoneID: TimeZone.current.identifier)
             }
             recalibrateProximity()
+            faceDistanceEstimator.reset()
+            faceDistanceCm = nil
             runBlinkCount = 0
             isTracking = false
             eyeDetection = nil
@@ -241,11 +292,20 @@ final class MeasurementController: ObservableObject {
         }
 
         lastProximitySampleTime = time
-        session?.events.append(.init(occurredAt: .now, kind: .proximitySample, proximityRatio: ratio))
+        session?.events.append(.init(
+            occurredAt: .now,
+            kind: .proximitySample,
+            proximityRatio: ratio,
+            proximityDistanceCm: faceDistanceCm
+        ))
     }
 
     private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {
         eyeDetection = result
+        faceDistanceCm = faceDistanceEstimator.update(
+            irisDiameterPixels: result?.irisDiameterPixels,
+            imageWidth: result?.imageWidth
+        )
         let tracking = result?.contours.count == 2
         if tracking != isTracking {
             session?.events.append(.init(occurredAt: time, kind: tracking ? .trackingRestored : .trackingLost))
@@ -253,8 +313,12 @@ final class MeasurementController: ObservableObject {
         }
 
         if let count = result?.count, count > runBlinkCount {
-            blinkCount += count - runBlinkCount
+            let newlyDetectedBlinks = count - runBlinkCount
+            blinkCount += newlyDetectedBlinks
             runBlinkCount = count
+            blinkTimestamps.append(contentsOf: repeatElement(time, count: newlyDetectedBlinks))
+            let cutoff = time.addingTimeInterval(-60)
+            blinkTimestamps.removeAll { $0 < cutoff }
             // 応答が欠けた場合、時刻が特定できる最新の瞬きだけを記録する。
             session?.events.append(.init(occurredAt: time, kind: .blink))
         }
