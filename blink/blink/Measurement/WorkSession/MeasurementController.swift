@@ -56,6 +56,43 @@ final class MeasurementController: ObservableObject {
         guard let lastBlink = blinkTimestamps.last else { return nil }
         return max(0, Int(Date.now.timeIntervalSince(lastBlink)))
     }
+    var latestBreakSummary: String? {
+        guard let events = (session ?? latestRecord)?.events else { return nil }
+        var breakStartedAt: Date?
+        var latestSummary: String?
+
+        for event in events {
+            switch event.kind {
+            case .breakStarted:
+                breakStartedAt = event.occurredAt
+            case .breakEnded:
+                guard let start = breakStartedAt else { continue }
+                let duration = max(0, event.occurredAt.timeIntervalSince(start))
+                let category: String
+                if duration < 20 {
+                    category = "判定対象外"
+                } else if duration < 10 * 60 {
+                    category = "小休憩"
+                } else {
+                    category = "長休憩"
+                }
+
+                latestSummary = "休憩時間：\(Self.formatBreakDuration(duration))、判定：\(category)"
+                breakStartedAt = nil
+            default:
+                break
+            }
+        }
+        return latestSummary
+    }
+
+    private static func formatBreakDuration(_ duration: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(duration))
+        guard totalSeconds >= 60 else { return "\(totalSeconds)秒" }
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        return seconds == 0 ? "\(minutes)分" : "\(minutes)分\(seconds)秒"
+    }
 
     func loadLatest() async {
         do {
