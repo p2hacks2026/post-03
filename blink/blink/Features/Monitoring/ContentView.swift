@@ -30,8 +30,24 @@ struct ContentView: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let seconds = measurement.workSeconds
                 HStack(spacing: 16) {
-                    Text("連続作業：\(seconds / 60)分 \(seconds % 60)秒")
+                    Text("作業区間：\(seconds / 60)分 \(seconds % 60)秒")
                     Text(String(format: "分換算：%.2f分", Double(seconds) / 60))
+                }
+                .monospacedDigit()
+            }
+            if measurement.hasSession {
+                let dailySeconds = measurement.todayCumulativeWorkSeconds
+                let longRestSeconds = measurement.continuousWorkSecondsSinceLongBreak
+                let microBreakSeconds = measurement.secondsSinceMicroBreak
+                VStack(spacing: 6) {
+                    HStack(spacing: 16) {
+                        Text("当日累計作業：\(dailySeconds / 60)分 \(dailySeconds % 60)秒")
+                        Text("長休憩から：\(longRestSeconds / 60)分 \(longRestSeconds % 60)秒")
+                    }
+                    HStack(spacing: 16) {
+                        Text("小休憩から：\(microBreakSeconds / 60)分 \(microBreakSeconds % 60)秒")
+                        Text(measurement.fatigueSummary)
+                    }
                 }
                 .monospacedDigit()
             }
@@ -121,6 +137,7 @@ struct ContentView: View {
                 hasDetectedInputSinceStart: measurement.hasDetectedInputSinceStart,
                 canStartBreak: measurement.hasSession && !measurement.isOnBreak && !measurement.isChanging,
                 canEvaluateAutomaticNotifications: measurement.canEvaluateAutomaticNotifications,
+                fatigueLevel: measurement.fatigueLevel,
                 onTakeBreak: measurement.takeBreak
             )
             Divider()

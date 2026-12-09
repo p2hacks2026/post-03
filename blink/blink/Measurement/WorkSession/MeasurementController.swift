@@ -16,6 +16,10 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var faceDistanceCm: Double?
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
+    @Published private(set) var fatigueScore: Double?
+    @Published private(set) var todayCumulativeWorkSeconds = 0
+    @Published private(set) var continuousWorkSecondsSinceLongBreak = 0
+    @Published private(set) var secondsSinceMicroBreak = 0
     @Published private(set) var secondsSinceLastInput = 0
     @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
@@ -32,11 +36,20 @@ final class MeasurementController: ObservableObject {
     private var lastProximitySampleTime: TimeInterval?
     private let proximitySampleInterval: TimeInterval = 5
     private var isTracking = false
+    private var lastEyeResultAt: Date?
     private var inputActivityTracker = InputActivityTracker()
     private var inputActivityTask: Task<Void, Never>?
     private var workStartedAt: ContinuousClock.Instant?
     private var previousWorkDuration: Duration = .zero
+    private var workSegmentStartedAt: Date?
+    private var breakStartedAt: Date?
+    private var dailyWorkDayKey: String?
+    private var dailyWorkCompletedSeconds = 0
+    private var continuousWorkCompletedSeconds = 0
+    private var lastQualifyingBreakEndedAt: Date?
     private var checkpoint: Task<Void, Never>?
+    private var fatigueEvaluationTask: Task<Void, Never>?
+    private let eyeStrainEvaluator = EyeStrainEvaluator(isDemoMode: false)
     private let store = MeasurementStore()
 
     var hasSession: Bool { session != nil }
@@ -47,6 +60,17 @@ final class MeasurementController: ObservableObject {
     var workSeconds: Int {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
+    }
+    var fatigueLevel: String? {
+        guard let fatigueScore else { return nil }
+        if fatigueScore >= 60 { return "高" }
+        if fatigueScore >= 30 { return "中" }
+        return "低"
+    }
+    var fatigueSummary: String {
+        guard let fatigueScore else { return "疲労度：計算中" }
+        let displayedScore = floor(fatigueScore * 10) / 10
+        return String(format: "疲労度：%.1f / 100（%@）", displayedScore, fatigueLevel ?? "--")
     }
     var blinksInLastMinute: Int {
         let cutoff = Date.now.addingTimeInterval(-60)
@@ -94,6 +118,170 @@ final class MeasurementController: ObservableObject {
         return seconds == 0 ? "\(minutes)分" : "\(minutes)分\(seconds)秒"
     }
 
+    private func prepareForNewSession(at now: Date, timeZoneID: String) async {
+        let timeZone = TimeZone(identifier: timeZoneID) ?? .current
+        let todayKey = Self.dayKey(for: now, in: timeZone)
+        dailyWorkDayKey = todayKey
+
+        let previous: MeasurementSession?
+        do {
+            previous = try await store.latest()
+        } catch {
+            previous = nil
+            storageError = "前回の累計作業時間を読み込めませんでした：\(error.localizedDescription)"
+        }
+
+        let previousBelongsToToday = previous?.dailyCumulativeWorkDayKey == todayKey
+            && previous?.timeZoneID == timeZoneID
+        if let previous, previousBelongsToToday {
+            // 新方式のJSONだけを引き継ぐ。旧形式の記録は今回の累計に含めない。
+            dailyWorkCompletedSeconds = max(0, previous.dailyCumulativeWorkSeconds ?? 0)
+        } else {
+            dailyWorkCompletedSeconds = 0
+        }
+
+        let previousActivityAt = previous?.endedAt
+            ?? previous?.events.last?.occurredAt
+            ?? previous?.startedAt
+        let gap = previousActivityAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
+        if let previousSeconds = previous?.continuousWorkSecondsSinceLongBreak {
+            continuousWorkCompletedSeconds = gap >= 10 * 60 ? 0 : max(0, previousSeconds)
+        } else {
+            continuousWorkCompletedSeconds = 0
+        }
+
+        if let previous, gap < 20, let previousBreakEnd = previous.lastQualifyingBreakEndedAt {
+            lastQualifyingBreakEndedAt = previousBreakEnd
+        } else {
+            // 前回セッションとの間に20秒以上の停止があれば、新しい休止として扱う。
+            lastQualifyingBreakEndedAt = now
+        }
+
+        workSegmentStartedAt = nil
+        breakStartedAt = nil
+        refreshTimeDisplays(at: now)
+    }
+
+    private static func dayKey(for date: Date, in timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    private func currentTimeZone() -> TimeZone {
+        TimeZone(identifier: session?.timeZoneID ?? TimeZone.current.identifier) ?? .current
+    }
+
+    private func refreshDailyBoundary(at now: Date) {
+        let key = Self.dayKey(for: now, in: currentTimeZone())
+        guard dailyWorkDayKey != key else { return }
+        dailyWorkDayKey = key
+        dailyWorkCompletedSeconds = 0
+    }
+
+    private func activeWorkSecondsToday(at now: Date) -> Int {
+        guard let workSegmentStartedAt else { return 0 }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = currentTimeZone()
+        let dayStart = calendar.startOfDay(for: now)
+        let countedStart = max(workSegmentStartedAt, dayStart)
+        return max(0, Int(now.timeIntervalSince(countedStart)))
+    }
+
+    private func activeWorkSecondsSinceLongBreak(at now: Date) -> Int {
+        guard let workSegmentStartedAt else { return 0 }
+        return max(0, Int(now.timeIntervalSince(workSegmentStartedAt)))
+    }
+
+    private func refreshTimeDisplays(at now: Date) {
+        refreshDailyBoundary(at: now)
+        todayCumulativeWorkSeconds = max(0, dailyWorkCompletedSeconds + activeWorkSecondsToday(at: now))
+        continuousWorkSecondsSinceLongBreak = max(
+            0,
+            continuousWorkCompletedSeconds + activeWorkSecondsSinceLongBreak(at: now)
+        )
+        let microBreakAnchor = lastQualifyingBreakEndedAt ?? session?.startedAt ?? now
+        secondsSinceMicroBreak = max(0, Int(now.timeIntervalSince(microBreakAnchor)))
+        saveTimeSnapshot()
+    }
+
+    private func saveTimeSnapshot() {
+        guard var currentSession = session else { return }
+        currentSession.dailyCumulativeWorkDayKey = dailyWorkDayKey
+        currentSession.dailyCumulativeWorkSeconds = todayCumulativeWorkSeconds
+        currentSession.continuousWorkSecondsSinceLongBreak = continuousWorkSecondsSinceLongBreak
+        currentSession.lastQualifyingBreakEndedAt = lastQualifyingBreakEndedAt
+        session = currentSession
+    }
+
+    private func completeCurrentWorkSegment(at now: Date) {
+        refreshDailyBoundary(at: now)
+        guard let start = workSegmentStartedAt else { return }
+        dailyWorkCompletedSeconds += activeWorkSecondsToday(at: now)
+        continuousWorkCompletedSeconds += max(0, Int(now.timeIntervalSince(start)))
+        workSegmentStartedAt = nil
+        previousWorkDuration = workStartedAt?.duration(to: .now) ?? previousWorkDuration
+        refreshTimeDisplays(at: now)
+    }
+
+    private func completeBreak(at now: Date) {
+        guard let start = breakStartedAt else { return }
+        let duration = max(0, now.timeIntervalSince(start))
+        session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+        if duration >= 20 {
+            lastQualifyingBreakEndedAt = now
+        }
+        if duration >= 10 * 60 {
+            continuousWorkCompletedSeconds = 0
+        }
+        breakStartedAt = nil
+    }
+
+    private func updateFatigue(at now: Date) {
+        refreshTimeDisplays(at: now)
+        let hasValidFaceTracking = isTracking
+            && lastEyeResultAt.map { now.timeIntervalSince($0) >= 0 && now.timeIntervalSince($0) <= 3 } == true
+        let secondsSinceBlink = secondsSinceLastBlink
+        let blinkDataIsValid = hasValidFaceTracking && secondsSinceBlink != nil
+        let distanceIsValid = hasValidFaceTracking
+            && faceDistanceCm.map { $0.isFinite && $0 > 0 } == true
+        let input = EyeMetricsInput(
+            timestamp: now,
+            isWorking: canEvaluateAutomaticNotifications,
+            blinkRatePerMin: blinkDataIsValid ? Double(blinksInLastMinute) : nil,
+            secondsSinceLastBlink: secondsSinceBlink.map { Double($0) },
+            blinkConfidence: blinkDataIsValid ? 1 : 0,
+            distanceCm: distanceIsValid ? faceDistanceCm : nil,
+            distanceConfidence: distanceIsValid ? 1 : 0,
+            continuousWorkMinutes: Double(continuousWorkSecondsSinceLongBreak) / 60,
+            minutesSinceMicroBreak: Double(secondsSinceMicroBreak) / 60,
+            totalWorkMinutes: Double(todayCumulativeWorkSeconds) / 60
+        )
+        fatigueScore = eyeStrainEvaluator.evaluate(input: input)
+        saveTimeSnapshot()
+    }
+
+    private func startFatigueEvaluation() {
+        fatigueEvaluationTask?.cancel()
+        fatigueEvaluationTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+                guard let self, self.hasSession else { return }
+                self.updateFatigue(at: Date())
+            }
+        }
+    }
+
+    private func stopFatigueEvaluation() {
+        fatigueEvaluationTask?.cancel()
+        fatigueEvaluationTask = nil
+    }
+
     func loadLatest() async {
         do {
             let record = try await store.latest()
@@ -124,9 +312,13 @@ final class MeasurementController: ObservableObject {
 
     func takeBreak() {
         guard let start = workStartedAt, !isChanging else { return }
+        let now = Date()
         previousWorkDuration = start.duration(to: .now)
+        completeCurrentWorkSegment(at: now)
         workStartedAt = nil
-        session?.events.append(.init(occurredAt: .now, kind: .breakStarted))
+        breakStartedAt = now
+        session?.events.append(.init(occurredAt: now, kind: .breakStarted))
+        updateFatigue(at: now)
         finishCapture(endingSession: false)
     }
 
@@ -135,11 +327,15 @@ final class MeasurementController: ObservableObject {
         let now = Date()
         if let workStartedAt {
             previousWorkDuration = workStartedAt.duration(to: .now)
+            updateFatigue(at: now)
+            completeCurrentWorkSegment(at: now)
         } else {
-            session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+            completeBreak(at: now)
         }
         workStartedAt = nil
         session?.endedAt = now
+        refreshTimeDisplays(at: now)
+        stopFatigueEvaluation()
         finishCapture(endingSession: true)
     }
 
@@ -203,8 +399,11 @@ final class MeasurementController: ObservableObject {
 
             let now = Date()
             if hasSession {
-                session?.events.append(.init(occurredAt: now, kind: .breakEnded))
+                completeBreak(at: now)
             } else {
+                await prepareForNewSession(at: now, timeZoneID: TimeZone.current.identifier)
+                // 停止中の時間も休憩として評価器へ反映してから、新しい作業を始める。
+                updateFatigue(at: now)
                 session = MeasurementSession(id: id, startedAt: now, timeZoneID: TimeZone.current.identifier)
             }
             recalibrateProximity()
@@ -212,12 +411,17 @@ final class MeasurementController: ObservableObject {
             faceDistanceCm = nil
             runBlinkCount = 0
             isTracking = false
+            lastEyeResultAt = nil
             eyeDetection = nil
             runID = id
             capture = camera
             workStartedAt = .now
+            workSegmentStartedAt = now
             startInputActivityTracking()
             status = "計測中"
+            refreshTimeDisplays(at: now)
+            updateFatigue(at: now)
+            startFatigueEvaluation()
             startCheckpointing()
         }
     }
@@ -302,6 +506,7 @@ final class MeasurementController: ObservableObject {
 
     private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {
         eyeDetection = result
+        lastEyeResultAt = time
         faceDistanceCm = faceDistanceEstimator.update(
             irisDiameterPixels: result?.irisDiameterPixels,
             imageWidth: result?.imageWidth

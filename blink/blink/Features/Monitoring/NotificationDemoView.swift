@@ -1,13 +1,11 @@
-// DEBUG用の独立した通知判定デモ。ミーアキャットの表示とは連動しない。
+// DEBUG用の通知デモ。実測した疲労度とミーアキャット表示を連動させる。
 #if os(macOS)
 import SwiftUI
 
-private enum DemoFatigue: String, CaseIterable, Identifiable {
+private enum DemoFatigue: String {
     case low = "低"
     case medium = "中"
     case high = "高"
-
-    var id: Self { self }
 }
 
 private enum DemoNotificationMode: String, CaseIterable, Identifiable {
@@ -31,9 +29,9 @@ struct NotificationDemoView: View {
     let hasDetectedInputSinceStart: Bool
     let canStartBreak: Bool
     let canEvaluateAutomaticNotifications: Bool
+    let fatigueLevel: String?
     let onTakeBreak: () -> Void
 
-    @State private var fatigue: DemoFatigue = .medium
     @State private var mode: DemoNotificationMode = .balanced
     @State private var manualPrompt: DemoPrompt?
     @State private var pendingPrompt: DemoPrompt?
@@ -63,12 +61,6 @@ struct NotificationDemoView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Picker("仮の疲労度", selection: $fatigue) {
-                        ForEach(DemoFatigue.allCases) { level in
-                            Text(level.rawValue).tag(level)
-                        }
-                    }
-                    .pickerStyle(.segmented)
                 }
 
                 HStack(spacing: 10) {
@@ -136,7 +128,9 @@ struct NotificationDemoView: View {
     }
 
     private var automaticPrompt: DemoPrompt? {
-        guard canEvaluateAutomaticNotifications else { return nil }
+        guard canEvaluateAutomaticNotifications,
+              let fatigueLevel,
+              let fatigue = DemoFatigue(rawValue: fatigueLevel) else { return nil }
         let isIdle = secondsSinceLastInput >= 20
         // 開始・再開直後は「操作中」の通知を出さず、20秒の停止判定か実入力を待つ。
         if !isIdle && !hasDetectedInputSinceStart { return nil }

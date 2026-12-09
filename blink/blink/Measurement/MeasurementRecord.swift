@@ -15,6 +15,16 @@ nonisolated struct MeasurementSession: Codable, Sendable {
     /// 「停止」で計測が終わった日時。計測中や休憩中は nil。
     var endedAt: Date? = nil
 
+    /// このセッション終了時点の、指定日の累計実作業秒数。旧JSONでは nil。
+    var dailyCumulativeWorkDayKey: String? = nil
+    var dailyCumulativeWorkSeconds: Int? = nil
+
+    /// 最後の10分以上の休憩以降に積算した実作業秒数。旧JSONでは nil。
+    var continuousWorkSecondsSinceLongBreak: Int? = nil
+
+    /// 最後に20秒以上の休憩を終えた時刻。
+    var lastQualifyingBreakEndedAt: Date? = nil
+
     /// セッション中の出来事。例として、10:01の瞬き、10:10の休憩開始、10:15の再開を入れる。
     var events: [MeasurementEvent] = []
 }
