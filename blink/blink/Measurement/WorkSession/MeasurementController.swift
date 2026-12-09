@@ -255,7 +255,12 @@ final class MeasurementController: ObservableObject {
         }
 
         lastProximitySampleTime = time
-        session?.events.append(.init(occurredAt: .now, kind: .proximitySample, proximityRatio: ratio))
+        session?.events.append(.init(
+            occurredAt: .now,
+            kind: .proximitySample,
+            proximityRatio: ratio,
+            proximityDistanceCm: faceDistanceCm
+        ))
     }
 
     private func recordResult(_ result: MediaPipeBlinkResult?, at time: Date) {
