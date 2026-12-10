@@ -58,7 +58,7 @@ struct iPhoneRootView: View {
                         ReportView(today: today, selectedTab: $selectedTab)
                     }
                 case .settings:
-                    SettingsView(store: store, selectedTab: $selectedTab)
+                    SettingsView(history: history, selectedTab: $selectedTab)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
