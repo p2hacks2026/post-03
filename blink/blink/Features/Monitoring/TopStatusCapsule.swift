@@ -91,6 +91,7 @@ private struct TopStatusCapsuleView: View {
     @ObservedObject var manager: TopStatusCapsuleManager
     @ObservedObject var measurement: MeasurementController
     @ObservedObject var meerkatOverlay: MeerkatOverlayManager
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -147,7 +148,7 @@ private struct TopStatusCapsuleView: View {
 
     private var compactContent: some View {
         HStack(spacing: 7) {
-            MeerkatFaceView(color: meerkatOverlay.selectedColor)
+            MeerkatFaceView(color: meerkatColor.selection)
                 .frame(width: 24, height: 19)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
@@ -184,7 +185,7 @@ private struct TopStatusCapsuleView: View {
     private var dashboardContent: some View {
         VStack(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
-                MeerkatFaceView(color: meerkatOverlay.selectedColor)
+                MeerkatFaceView(color: meerkatColor.selection)
                     .frame(width: 48, height: 36)
                     .padding(3)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -248,7 +249,7 @@ private struct TopStatusCapsuleView: View {
     private func suggestionContent(_ suggestion: BreakSuggestion) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 10) {
-                MeerkatFaceView(color: meerkatOverlay.selectedColor)
+                MeerkatFaceView(color: meerkatColor.selection)
                     .frame(width: 42, height: 31)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.category.title)
