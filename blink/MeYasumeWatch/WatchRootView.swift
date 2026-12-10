@@ -4,44 +4,124 @@ import WatchKit
 struct WatchRootView: View {
     @AppStorage(MeerkatColorPreference.key) private var meerkatColor = MeerkatColor.brown
     @State private var isBreakSuggested = false
-    @State private var isResting = false
+    @State private var session: WorkSession = .idle
+
+    private enum WorkSession: Equatable {
+        case idle
+        case working(since: Date, completedTime: TimeInterval)
+        case resting(completedTime: TimeInterval)
+    }
 
     var body: some View {
         ZStack {
             WatchPalette.background.ignoresSafeArea()
 
-            if isResting {
-                restingContent
-                    .transition(.scale(scale: 0.92).combined(with: .opacity))
-            } else if isBreakSuggested {
-                breakContent
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
-                monitoringContent
+            switch session {
+            case .idle:
+                titledScreen { idleContent }
                     .transition(.opacity)
+            case .working(let startedAt, let completedTime):
+                if isBreakSuggested {
+                    titledScreen { breakContent }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    monitoringContent(startedAt: startedAt, completedTime: completedTime)
+                        .transition(.opacity)
+                }
+            case .resting(let completedTime):
+                titledScreen { restingContent(completedTime: completedTime) }
+                    .transition(.scale(scale: 0.92).combined(with: .opacity))
             }
         }
         .foregroundStyle(WatchPalette.text)
         .animation(.smooth(duration: 0.45), value: isBreakSuggested)
-        .animation(.smooth(duration: 0.45), value: isResting)
+        .animation(.smooth(duration: 0.45), value: session)
     }
 
-    private var monitoringContent: some View {
+    private func titledScreen<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            Text("blink")
+                .font(.system(.caption2, design: .rounded, weight: .bold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, 18)
+                .frame(height: 44, alignment: .top)
+
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private var idleContent: some View {
+        VStack(spacing: 10) {
+            WatchMeerkatView(color: meerkatColor, pose: .face)
+                .frame(width: 142, height: 94)
+                .accessibilityHidden(true)
+
+            Button("作業を開始") { startWork(completedTime: 0) }
+                .buttonStyle(.borderedProminent)
+                .tint(WatchPalette.main)
+                .foregroundStyle(WatchPalette.text)
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private func monitoringContent(startedAt: Date, completedTime: TimeInterval) -> some View {
+        TabView {
+            titledScreen { workControls }
+            titledScreen { workTimePage(startedAt: startedAt, completedTime: completedTime) }
+            titledScreen { fatiguePage }
+        }
+        .tabViewStyle(.page)
+    }
+
+    private var workControls: some View {
+        VStack(spacing: 8) {
+            Button("休憩", action: pauseWork)
+                .buttonStyle(.borderedProminent)
+                .tint(WatchPalette.main)
+            Button("停止", action: stopWork)
+                .buttonStyle(.bordered)
+        }
+        .font(.headline)
+        .padding(.horizontal, 12)
+    }
+
+    private func workTimePage(startedAt: Date, completedTime: TimeInterval) -> some View {
         VStack(spacing: 5) {
             header
 
             Text("いい調子です")
-                .font(.headline)
-                .fontWeight(.bold)
+                .font(.headline.bold())
 
-            Text("計測中 ・ 38分")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let elapsed = completedTime + max(0, timeline.date.timeIntervalSince(startedAt))
+                Text("作業時間 ・ \(Duration.seconds(Int(elapsed)), format: .time(pattern: .hourMinuteSecond))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
 
             WatchMeerkatView(color: meerkatColor, pose: .face)
-                .frame(width: 142, height: 94)
-                .offset(y: 3)
-                .accessibilityLabel("見守っているミーアキャット")
+                .frame(width: 142, height: 88)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private var fatiguePage: some View {
+        VStack(spacing: 6) {
+            Text("疲労度")
+                .font(.headline.bold())
+
+            WatchMeerkatView(color: meerkatColor, pose: .face)
+                .frame(width: 142, height: 88)
+                .accessibilityHidden(true)
+
+            Text("未計測")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 8)
     }
@@ -63,13 +143,7 @@ struct WatchRootView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Button("休憩する") {
-                WKInterfaceDevice.current().play(.success)
-                withAnimation {
-                    isResting = true
-                    isBreakSuggested = false
-                }
-            }
+            Button("休憩する", action: pauseWork)
             .buttonStyle(.borderedProminent)
             .tint(WatchPalette.main)
             .foregroundStyle(WatchPalette.text)
@@ -78,10 +152,10 @@ struct WatchRootView: View {
         .padding(.horizontal, 8)
     }
 
-    private var restingContent: some View {
-        VStack(spacing: 8) {
+    private func restingContent(completedTime: TimeInterval) -> some View {
+        VStack(spacing: 5) {
             WatchMeerkatView(color: meerkatColor, pose: .resting)
-                .frame(width: 96, height: 96)
+                .frame(width: 48, height: 48)
 
             Text("ひと休み中")
                 .font(.headline)
@@ -91,17 +165,36 @@ struct WatchRootView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Button("計測に戻る") {
-                WKInterfaceDevice.current().play(.click)
-                withAnimation { isResting = false }
+            VStack(spacing: 6) {
+                Button("計測に戻る") { startWork(completedTime: completedTime) }
+                    .buttonStyle(.bordered)
+                Button("停止", action: stopWork)
+                    .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 12)
         }
+    }
+
+    private func startWork(completedTime: TimeInterval) {
+        session = .working(since: .now, completedTime: completedTime)
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    private func pauseWork() {
+        guard case .working(let startedAt, let completedTime) = session else { return }
+        session = .resting(completedTime: completedTime + max(0, Date.now.timeIntervalSince(startedAt)))
+        isBreakSuggested = false
+        WKInterfaceDevice.current().play(.success)
+    }
+
+    private func stopWork() {
+        session = .idle
+        isBreakSuggested = false
     }
 
     private var header: some View {
         HStack {
-            Text("Me-yasume")
             Spacer()
             Button {
                 withAnimation { isBreakSuggested.toggle() }
