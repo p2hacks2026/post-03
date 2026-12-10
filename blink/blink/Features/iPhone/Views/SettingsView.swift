@@ -26,7 +26,12 @@ struct SettingsView: View {
 
                 #if os(iOS)
                 SettingsSection(title: "通知") {
-                    notificationCard
+                    VStack(spacing: 0) {
+                        notificationRows
+                        Divider().padding(.horizontal, 16)
+                        RestDaysRows()
+                    }
+                    .iPhoneCard()
                 }
                 #endif
 
@@ -129,7 +134,7 @@ struct SettingsView: View {
     }
 
     #if os(iOS)
-    private var notificationCard: some View {
+    private var notificationRows: some View {
         VStack(spacing: 0) {
             HStack {
                 Text("通知のタイミング")
@@ -164,7 +169,6 @@ struct SettingsView: View {
                     .padding(12)
             }
         }
-        .iPhoneCard()
     }
 
     private var watchStatus: DeviceStatus {
@@ -450,6 +454,123 @@ private struct NotificationModeOptions: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+#endif
+
+#if os(iOS)
+private struct RestDaysRows: View {
+    @AppStorage("longBreakWeekdays") private var selectedDays = Day.weekendMask
+    @State private var isExpanded = false
+
+    private var selectedDaySummary: String {
+        switch selectedDays {
+        case 0: "未選択"
+        case Day.weekdayMask: "平日"
+        case Day.weekendMask: "休日"
+        case Day.weekdayMask | Day.weekendMask: "毎日"
+        default:
+            Day.allCases.filter { selectedDays & $0.bit != 0 }.map(\.title).joined(separator: "・")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button {
+                isExpanded.toggle()
+            } label: {
+                HStack(spacing: 12) {
+                    Text("のんびり作業日")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(iPhoneTheme.textPrimary)
+
+                    Spacer(minLength: 0)
+
+                    Text(selectedDaySummary)
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.trailing)
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(iPhoneTheme.accentPurple)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("のんびり作業日")
+            .accessibilityValue("\(selectedDaySummary)、\(isExpanded ? "展開中" : "折りたたみ中")")
+
+            if isExpanded {
+                Divider().padding(.horizontal, 16)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("長めの休憩を取りたい曜日を選べます。")
+                        .font(.caption)
+                        .foregroundStyle(iPhoneTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 2) {
+                        ForEach(Day.allCases, id: \.self) { day in
+                            dayButton(day)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+        }
+    }
+
+    private func dayButton(_ day: Day) -> some View {
+        let isSelected = selectedDays & day.bit != 0
+        return Button {
+            selectedDays ^= day.bit
+        } label: {
+            Text(day.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(iPhoneTheme.textPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+                .background {
+                    Circle()
+                        .fill(isSelected ? iPhoneTheme.softPurple : Color.clear)
+                        .overlay {
+                            Circle().strokeBorder(
+                                isSelected ? iPhoneTheme.accentPurple : iPhoneTheme.textSecondary.opacity(0.25),
+                                lineWidth: isSelected ? 2 : 1
+                            )
+                        }
+                        .frame(maxWidth: 38, maxHeight: 38)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(day.title + "曜日")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private enum Day: Int, CaseIterable {
+        case monday = 2, tuesday, wednesday, thursday, friday, saturday
+        case sunday = 1
+
+        static let weekendMask = saturday.bit | sunday.bit
+        static let weekdayMask = monday.bit | tuesday.bit | wednesday.bit | thursday.bit | friday.bit
+
+        var bit: Int { 1 << (rawValue - 1) }
+
+        var title: String {
+            switch self {
+            case .monday: "月"
+            case .tuesday: "火"
+            case .wednesday: "水"
+            case .thursday: "木"
+            case .friday: "金"
+            case .saturday: "土"
+            case .sunday: "日"
+            }
+        }
     }
 }
 #endif
