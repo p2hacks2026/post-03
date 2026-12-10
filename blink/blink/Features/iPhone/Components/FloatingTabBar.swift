@@ -2,27 +2,84 @@ import SwiftUI
 
 struct FloatingTabBar: View {
     @Binding var selectedTab: iPhoneTab
-    @Namespace private var tabAnimation
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.25, dampingFraction: 0.85)))
+    private var dragOffset: CGFloat = 0
+
+    private let tabs: [iPhoneTab] = [.home, .report, .settings]
+    private let tabSpacing: CGFloat = 4
+    private let tabHeight: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: 4) {
-            tabItem(tab: .home, title: "ホーム", systemImage: "house")
-            tabItem(tab: .report, title: "レポート", systemImage: "doc.text.magnifyingglass")
-            tabItem(tab: .settings, title: "設定", systemImage: "gearshape")
+        GeometryReader { geometry in
+            let tabWidth = max(0, (geometry.size.width - tabSpacing * CGFloat(tabs.count - 1)) / CGFloat(tabs.count))
+            let tabStride = tabWidth + tabSpacing
+            let selectedIndex = tabs.firstIndex(of: selectedTab) ?? 0
+            let selectedOffset = CGFloat(selectedIndex) * tabStride
+
+            HStack(spacing: tabSpacing) {
+                tabItem(tab: .home, title: "ホーム", systemImage: "house")
+                tabItem(tab: .report, title: "レポート", systemImage: "doc.text.magnifyingglass")
+                tabItem(tab: .settings, title: "設定", systemImage: "gearshape")
+            }
+            .background(alignment: .leading) {
+                selectionMarker
+                    .frame(width: tabWidth, height: tabHeight)
+                    .offset(x: min(max(selectedOffset + dragOffset, 0), CGFloat(tabs.count - 1) * tabStride))
+                    .animation(.spring(response: 0.25, dampingFraction: 0.85), value: selectedTab)
+                    .allowsHitTesting(false)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .updating($dragOffset) { value, offset, _ in
+                        guard (selectedOffset...selectedOffset + tabWidth).contains(value.startLocation.x) else {
+                            return
+                        }
+                        offset = value.translation.width
+                    }
+                    .onEnded { value in
+                        guard (selectedOffset...selectedOffset + tabWidth).contains(value.startLocation.x),
+                              abs(value.translation.width) > abs(value.translation.height) else { return }
+                        let destination = (selectedOffset + value.translation.width) / tabStride
+                        let index = Int(min(max(destination.rounded(), 0), CGFloat(tabs.count - 1)))
+                        selectedTab = tabs[index]
+                    }
+            )
         }
+        .frame(height: tabHeight)
         .padding(.vertical, 8)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .modifier(LiquidGlassBarBackground())
-        .padding(.horizontal, 28)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 4)
+    }
+
+    private var selectionMarker: some View {
+        Capsule()
+            .fill(
+                LinearGradient(
+                    colors: [.white.opacity(0.68), .white.opacity(0.22)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white, .white.opacity(0.28)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
     }
 
     private func tabItem(tab: iPhoneTab, title: String, systemImage: String) -> some View {
         let isSelected = selectedTab == tab
         return Button {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
-                selectedTab = tab
-            }
+            selectedTab = tab
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: systemImage)
@@ -32,28 +89,11 @@ struct FloatingTabBar: View {
             }
             .foregroundStyle(isSelected ? iPhoneTheme.accentPink : iPhoneTheme.textSecondary)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background {
-                if isSelected {
-                    Capsule()
-                        .fill(Color.white.opacity(0.45))
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [.white.opacity(0.85), .white.opacity(0.15)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1
-                                )
-                        )
-                        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
-                        .matchedGeometryEffect(id: "ACTIVE_TAB", in: tabAnimation)
-                }
-            }
+            .frame(height: tabHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -61,7 +101,7 @@ private struct LiquidGlassBarBackground: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular, in: .capsule)
         } else {
             content
                 .background(.ultraThinMaterial, in: Capsule())

@@ -13,6 +13,7 @@ import AppKit
     #endif
 
     #if os(macOS)
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @StateObject private var measurement = MeasurementController()
     @StateObject private var meerkatOverlay = MeerkatOverlayManager()
     @StateObject private var topStatusCapsule = TopStatusCapsuleManager()
@@ -20,6 +21,7 @@ import AppKit
 
     init() {
         configureFirebase()
+        MeerkatColorStore.shared.start()
     }
 
     var body: some Scene {
@@ -55,18 +57,32 @@ import AppKit
         MenuBarExtra {
             MeasurementMenuView(measurement: measurement)
         } label: {
-            if let icon = NSImage(named: "MeerkatMenuIcon") {
-                Image(nsImage: icon)
-                    .renderingMode(.original)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 22, height: 18)
-                    .accessibilityLabel("blink")
-            } else {
-                Label("blink", systemImage: "eye")
-            }
+            Image(nsImage: menuIcon)
+                .accessibilityLabel("blink")
         }
         .menuBarExtraStyle(.window)
         #endif
     }
+
+    #if os(macOS)
+    private var menuIcon: NSImage {
+        let loader = AssetLoader.shared
+        let head = loader.image(color: meerkatColor.selection, part: .headBase)
+        let eyes = loader.image(color: meerkatColor.selection, part: .eyesOpen)
+
+        let size = NSSize(width: 22, height: 18)
+        let headSize = PartGeometry.all[.headBase]!.size
+        let eyesSize = PartGeometry.all[.eyesOpen]!.size
+        let scale = size.width / headSize.width
+        let headHeight = headSize.height * scale
+        let eyeWidth = eyesSize.width * scale
+        let eyeHeight = eyesSize.height * scale
+
+        return NSImage(size: size, flipped: false) { _ in
+            head.draw(in: NSRect(x: 0, y: (size.height - headHeight) / 2, width: size.width, height: headHeight))
+            eyes.draw(in: NSRect(x: (size.width - eyeWidth) / 2, y: (size.height - eyeHeight) / 2, width: eyeWidth, height: eyeHeight))
+            return true
+        }
+    }
+    #endif
 }

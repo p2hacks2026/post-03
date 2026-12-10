@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @ObservedObject var store: iPhoneStore
     let history: SessionHistory
 
@@ -31,7 +32,7 @@ struct HomeView: View {
                 // キャラクターカード
                 VStack(spacing: 16) {
                     MeerkatStaticView(
-                        color: MeerkatColor(label: store.selectedCharacterName),
+                        color: meerkatColor.selection,
                         pose: .seated
                     )
                     .frame(width: 150, height: 195)

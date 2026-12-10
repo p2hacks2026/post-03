@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @ObservedObject var store: iPhoneStore
     @Binding var selectedTab: iPhoneTab
+    @State private var isMeerkatPickerPresented = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     var body: some View {
@@ -29,25 +31,31 @@ struct SettingsView: View {
                 SyncAccountSection()
                 #endif
 
-                // キャラクター選択カード
-                HStack(spacing: 16) {
-                    MeerkatFaceView()
-                        .frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("キャラクター")
-                            .font(.headline.bold())
-                            .foregroundStyle(iPhoneTheme.textPrimary)
-                        Text(store.selectedCharacterName)
-                            .font(.subheadline)
+                Button {
+                    isMeerkatPickerPresented = true
+                } label: {
+                    HStack(spacing: 16) {
+                        MeerkatFaceView(color: meerkatColor.selection)
+                            .frame(width: 44, height: 44)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("キャラクター")
+                                .font(.headline.bold())
+                                .foregroundStyle(iPhoneTheme.textPrimary)
+                            Text(meerkatColor.selection.characterName)
+                                .font(.subheadline)
+                                .foregroundStyle(iPhoneTheme.textSecondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(iPhoneTheme.textSecondary)
+                            .accessibilityHidden(true)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(iPhoneTheme.textSecondary)
+                    .padding(20)
+                    .iPhoneCard(backgroundColor: iPhoneTheme.softPurple)
                 }
-                .padding(20)
-                .iPhoneCard(backgroundColor: iPhoneTheme.softPurple, cornerRadius: 24)
+                .buttonStyle(.plain)
 
                 // 通知セクション
                 VStack(alignment: .leading, spacing: 8) {
@@ -154,5 +162,8 @@ struct SettingsView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        .sheet(isPresented: $isMeerkatPickerPresented) {
+            MeerkatColorPickerView(selection: $meerkatColor.selection)
+        }
     }
 }

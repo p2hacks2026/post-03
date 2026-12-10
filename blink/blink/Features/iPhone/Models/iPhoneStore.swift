@@ -83,7 +83,6 @@ final class iPhoneStore: ObservableObject {
     }()
 
     // MARK: - 設定画面用データ
-    @Published var selectedCharacterName: String = "ブラウン"
     @Published var notificationIntervalText: String = "20分ごと"
     @Published var isSubtleNotificationEnabled: Bool = true
     @Published var isAutoDisplayAdjustEnabled: Bool = true

@@ -37,16 +37,16 @@ private enum WidgetRestState: String, Codable {
 private struct MeYasumeEntry: TimelineEntry {
     let date: Date
     let state: WidgetRestState
-    let color: String
+    let color: MeerkatColor
 }
 
 private struct MeYasumeProvider: TimelineProvider {
     func placeholder(in context: Context) -> MeYasumeEntry {
-        MeYasumeEntry(date: .now, state: .gentle, color: "brown")
+        MeYasumeEntry(date: .now, state: .gentle, color: selectedColor)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (MeYasumeEntry) -> Void) {
-        completion(MeYasumeEntry(date: .now, state: context.isPreview ? .concerned : .idle, color: "brown"))
+        completion(MeYasumeEntry(date: .now, state: context.isPreview ? .concerned : .idle, color: selectedColor))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MeYasumeEntry>) -> Void) {
@@ -54,9 +54,12 @@ private struct MeYasumeProvider: TimelineProvider {
         // Until then the widget honestly presents the neutral, seated state.
         let defaults = UserDefaults.standard
         let state = WidgetRestState(rawValue: defaults.string(forKey: "widgetRestState") ?? "") ?? .idle
-        let color = defaults.string(forKey: "widgetMeerkatColor") ?? "brown"
-        let entry = MeYasumeEntry(date: .now, state: state, color: color)
+        let entry = MeYasumeEntry(date: .now, state: state, color: selectedColor)
         completion(Timeline(entries: [entry], policy: .after(Date.now.addingTimeInterval(15 * 60))))
+    }
+
+    private var selectedColor: MeerkatColor {
+        MeerkatColorPreference.read(from: UserDefaults(suiteName: MeerkatColorPreference.appGroup))
     }
 }
 
@@ -165,7 +168,7 @@ private struct MeYasumeWidgetView: View {
 
 private struct WidgetMeerkatView: View {
     let state: WidgetRestState
-    let color: String
+    let color: MeerkatColor
 
     private let canvas = CGSize(width: 500, height: 650)
 
@@ -220,7 +223,7 @@ private struct WidgetMeerkatView: View {
     }
 
     private func assetName(_ part: String, crouched: Bool) -> String {
-        crouched ? "\(color)_crouch_\(part)" : "\(color)_\(part)"
+        color.assetName(part, crouched: crouched)
     }
 
     private var sign: some View {
@@ -247,7 +250,7 @@ private struct WidgetMeerkatView: View {
 }
 
 struct MeYasumeWidget: Widget {
-    let kind = "MeYasumeWidget"
+    let kind = MeerkatColorPreference.widgetKind
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MeYasumeProvider()) { entry in
@@ -270,15 +273,15 @@ struct MeYasumeWidgetBundle: WidgetBundle {
 #Preview(as: .systemSmall) {
     MeYasumeWidget()
 } timeline: {
-    MeYasumeEntry(date: .now, state: .idle, color: "brown")
-    MeYasumeEntry(date: .now, state: .gentle, color: "orange")
-    MeYasumeEntry(date: .now, state: .resting, color: "blue")
+    MeYasumeEntry(date: .now, state: .idle, color: .brown)
+    MeYasumeEntry(date: .now, state: .gentle, color: .orange)
+    MeYasumeEntry(date: .now, state: .resting, color: .blue)
 }
 
 #Preview(as: .systemMedium) {
     MeYasumeWidget()
 } timeline: {
-    MeYasumeEntry(date: .now, state: .concerned, color: "pink")
-    MeYasumeEntry(date: .now, state: .urgent, color: "purple")
+    MeYasumeEntry(date: .now, state: .concerned, color: .pink)
+    MeYasumeEntry(date: .now, state: .urgent, color: .purple)
 }
 #endif

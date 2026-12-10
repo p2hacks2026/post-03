@@ -2,13 +2,9 @@ import SwiftUI
 import WatchKit
 
 struct WatchRootView: View {
-    @AppStorage("selectedMeerkatColor") private var selectedColor = WatchMeerkatColor.brown.rawValue
+    @AppStorage(MeerkatColorPreference.key) private var meerkatColor = MeerkatColor.brown
     @State private var isBreakSuggested = false
     @State private var isResting = false
-
-    private var meerkatColor: WatchMeerkatColor {
-        WatchMeerkatColor(rawValue: selectedColor) ?? .brown
-    }
 
     var body: some View {
         ZStack {

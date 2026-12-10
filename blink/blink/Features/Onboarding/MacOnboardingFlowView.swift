@@ -73,7 +73,6 @@ struct MacOnboardingFlowView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("notificationPersonality") private var savedPersonality = MacNotificationPersonality.balanced.rawValue
-    @AppStorage("selectedMeerkatColor") private var selectedColorName = MeerkatColor.brown.rawValue
     @AppStorage("appleAccountUserIdentifier") private var appleAccountUserIdentifier = ""
 
     @State private var step = Step.splash
@@ -84,8 +83,6 @@ struct MacOnboardingFlowView: View {
     @State private var appleSignInNonce: String?
     @State private var isSigningInWithApple = false
     @State private var signInError: String?
-
-    private var selectedColor: MeerkatColor { MeerkatColor(rawValue: selectedColorName) ?? .brown }
 
     var body: some View {
         ZStack {
@@ -348,7 +345,6 @@ struct MacOnboardingFlowView: View {
 
     private func animatedMeerkat(level: RestAlertLevel, startsCrouched: Bool) -> some View {
         MeerkatAnimationView(
-            color: selectedColor,
             level: level,
             startDate: animationStart,
             persistsUntilDismissed: true,
