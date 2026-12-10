@@ -5,6 +5,7 @@ struct ContentView: View {
     #if os(macOS)
     @ObservedObject var measurement: MeasurementController
     @ObservedObject var meerkatOverlay: MeerkatOverlayManager
+    @AppStorage("hasCompletedMacOnboardingV1") private var hasCompletedMacOnboarding = false
     #if DEBUG
     @State private var showsMeerkatAudit = false
     #endif
@@ -168,6 +169,13 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
             #endif
+
+            Button("オンボーディングをもう一度見る") {
+                hasCompletedMacOnboarding = false
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .padding(24)
         .frame(minWidth: 340, minHeight: 180)
