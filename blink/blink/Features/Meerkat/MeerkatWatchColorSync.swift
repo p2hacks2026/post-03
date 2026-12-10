@@ -1,13 +1,16 @@
 #if os(iOS) || os(watchOS)
+import Combine
 import Foundation
 import OSLog
 import WatchConnectivity
 
 @MainActor
-final class MeerkatWatchColorSync: NSObject, WCSessionDelegate {
+final class MeerkatWatchColorSync: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = MeerkatWatchColorSync()
 
     #if os(iOS)
+    @Published private(set) var isWatchLinked: Bool?
+
     private let logger = Logger(subsystem: "jp.p2hacks2026.blink.gonzo", category: "WatchColor")
     private var selection: MeerkatColor?
     #endif
@@ -19,6 +22,9 @@ final class MeerkatWatchColorSync: NSObject, WCSessionDelegate {
             session.delegate = self
             session.activate()
         }
+        #if os(iOS)
+        refreshLinkState()
+        #endif
     }
 
     nonisolated func session(
@@ -31,11 +37,11 @@ final class MeerkatWatchColorSync: NSObject, WCSessionDelegate {
         #endif
         let isActivated = activationState == .activated
         Task { @MainActor in
-            guard isActivated else { return }
             #if os(iOS)
-            publishSelection()
+            refreshLinkState()
+            if isActivated { publishSelection() }
             #else
-            apply(receivedColor)
+            if isActivated { apply(receivedColor) }
             #endif
         }
     }
@@ -45,6 +51,18 @@ final class MeerkatWatchColorSync: NSObject, WCSessionDelegate {
         selection = color
         activate()
         publishSelection()
+    }
+
+    private func refreshLinkState() {
+        guard WCSession.isSupported() else {
+            isWatchLinked = false
+            return
+        }
+        let session = WCSession.default
+        let linked = session.activationState == .activated
+            ? session.isPaired && session.isWatchAppInstalled
+            : nil
+        if isWatchLinked != linked { isWatchLinked = linked }
     }
 
     private func publishSelection() {
@@ -59,14 +77,20 @@ final class MeerkatWatchColorSync: NSObject, WCSessionDelegate {
         }
     }
 
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
+        Task { @MainActor in refreshLinkState() }
+    }
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
+        Task { @MainActor in refreshLinkState() }
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        Task { @MainActor in publishSelection() }
+        Task { @MainActor in
+            refreshLinkState()
+            publishSelection()
+        }
     }
     #else
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
