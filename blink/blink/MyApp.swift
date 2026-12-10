@@ -16,6 +16,7 @@ import AppKit
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @StateObject private var measurement = MeasurementController()
     @StateObject private var meerkatOverlay = MeerkatOverlayManager()
+    @StateObject private var topStatusCapsule = TopStatusCapsuleManager()
     #endif
 
     init() {
@@ -29,6 +30,16 @@ import AppKit
             iPhoneRootView()
             #elseif os(macOS)
             MacRootView(measurement: measurement, meerkatOverlay: meerkatOverlay)
+                .background {
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .onAppear {
+                            topStatusCapsule.present(
+                                measurement: measurement,
+                                meerkatOverlay: meerkatOverlay
+                            )
+                        }
+                }
             #else
             ContentView()
             #endif

@@ -1,0 +1,431 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+@MainActor
+final class TopStatusCapsuleManager: ObservableObject {
+    @Published private(set) var isExpanded = false
+
+    private let compactSize = CGSize(width: 260, height: 32)
+    private let expandedSize = CGSize(width: 400, height: 220)
+    private var panel: TopStatusCapsulePanel?
+
+    func present(
+        measurement: MeasurementController,
+        meerkatOverlay: MeerkatOverlayManager
+    ) {
+        guard panel == nil else { return }
+
+        let panel = TopStatusCapsulePanel(size: compactSize)
+        panel.contentView = NSHostingView(rootView: TopStatusCapsuleView(
+            manager: self,
+            measurement: measurement,
+            meerkatOverlay: meerkatOverlay
+        ))
+        self.panel = panel
+        panel.presentAtTopCenter()
+    }
+
+    func setExpanded(_ expanded: Bool) {
+        guard isExpanded != expanded else { return }
+        isExpanded = expanded
+        panel?.resize(
+            to: expanded ? expandedSize : compactSize,
+            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+    }
+
+    func toggle() {
+        setExpanded(!isExpanded)
+    }
+}
+
+private final class TopStatusCapsulePanel: NSPanel {
+    init(size: CGSize) {
+        super.init(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = .statusBar
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        hidesOnDeactivate = false
+        isMovable = false
+        becomesKeyOnlyIfNeeded = true
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    func presentAtTopCenter() {
+        guard let screen = targetScreen else { return }
+        setFrameOrigin(origin(for: frame.size, on: screen))
+        orderFrontRegardless()
+    }
+
+    func resize(to size: CGSize, animated: Bool) {
+        guard let screen = targetScreen else { return }
+        let target = NSRect(origin: origin(for: size, on: screen), size: size)
+        setFrame(target, display: true, animate: animated)
+    }
+
+    private var targetScreen: NSScreen? {
+        NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func origin(for size: CGSize, on screen: NSScreen) -> NSPoint {
+        // 画面上端に密着させ、MacBookのカメラ／ノッチから
+        // そのまま下へ伸びる一続きの黒い領域として見せる。
+        NSPoint(
+            x: screen.frame.midX - size.width / 2,
+            y: screen.frame.maxY - size.height
+        )
+    }
+}
+
+private struct TopStatusCapsuleView: View {
+    @ObservedObject var manager: TopStatusCapsuleManager
+    @ObservedObject var measurement: MeasurementController
+    @ObservedObject var meerkatOverlay: MeerkatOverlayManager
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovering = false
+    @State private var collapseTask: Task<Void, Never>?
+    @State private var suggestionCollapseTask: Task<Void, Never>?
+    @State private var breakSuggestion: BreakSuggestion?
+
+    var body: some View {
+        Group {
+            if manager.isExpanded {
+                expandedContent
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            } else {
+                compactContent
+                    .transition(.opacity)
+            }
+        }
+        .padding(manager.isExpanded ? 14 : 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(capsuleBackground)
+        .contentShape(NotchPanelShape(radius: manager.isExpanded ? 20 : 16))
+        .onTapGesture {
+            guard !manager.isExpanded else { return }
+            manager.toggle()
+        }
+        .onHover { hovering in
+            isHovering = hovering
+            collapseTask?.cancel()
+            if hovering {
+                manager.setExpanded(true)
+            } else {
+                guard breakSuggestion == nil else { return }
+                collapseTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(650))
+                    guard !Task.isCancelled, !isHovering else { return }
+                    manager.setExpanded(false)
+                }
+            }
+        }
+        .onChange(of: measurement.isOnBreak) { _, isOnBreak in
+            if isOnBreak, breakSuggestion == nil {
+                showSuggestion(.shuffled())
+            } else if !isOnBreak {
+                suggestionCollapseTask?.cancel()
+                breakSuggestion = nil
+            }
+        }
+        .onDisappear {
+            collapseTask?.cancel()
+            suggestionCollapseTask?.cancel()
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.isExpanded)
+    }
+
+    private var compactContent: some View {
+        HStack(spacing: 7) {
+            MeerkatFaceView(color: meerkatColor.selection)
+                .frame(width: 24, height: 19)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+
+            // 中央のカメラ／ノッチ部分には情報を置かない。
+            Spacer(minLength: 116)
+
+            Circle()
+                .fill(statusColor)
+                .frame(width: 7, height: 7)
+                .shadow(color: statusColor.opacity(0.65), radius: 4)
+
+            Text(scoreText)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.72))
+                .monospacedDigit()
+
+        }
+        .padding(.horizontal, 9)
+        .foregroundStyle(.white)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Bl!nk、\(compactTitle)、\(scoreText)")
+    }
+
+    private var expandedContent: some View {
+        Group {
+            if measurement.isOnBreak, let breakSuggestion {
+                suggestionContent(breakSuggestion)
+            } else {
+                dashboardContent
+            }
+        }
+    }
+
+    private var dashboardContent: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                MeerkatFaceView(color: meerkatColor.selection)
+                    .frame(width: 48, height: 36)
+                    .padding(3)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Bl!nk")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.58))
+                    Text(expandedTitle)
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(scoreText)
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .monospacedDigit()
+                    Text("疲労度")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+
+            HStack(spacing: 8) {
+                metric(title: "作業時間", value: elapsedText, icon: "clock")
+                metric(title: "瞬き", value: "\(measurement.blinkCount)回", icon: "eye")
+                metric(title: "状態", value: fatigueLevelText, icon: "waveform.path.ecg")
+            }
+
+            HStack(spacing: 8) {
+                if !measurement.hasSession {
+                    capsuleButton("計測を始める", icon: "play.fill", prominent: true) {
+                        measurement.start()
+                    }
+                } else if measurement.isOnBreak {
+                    capsuleButton("計測を再開", icon: "play.fill", prominent: true) {
+                        measurement.resume()
+                    }
+                } else {
+                    capsuleButton("休憩を始める", icon: "cup.and.saucer.fill", prominent: true, collapses: false) {
+                        meerkatOverlay.dismiss()
+                        measurement.takeBreak()
+                        showSuggestion(.shuffled())
+                    }
+                }
+
+                if measurement.hasSession {
+                    capsuleButton("停止", icon: "stop.fill", prominent: false) {
+                        measurement.stop()
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 1)
+    }
+
+    private func suggestionContent(_ suggestion: BreakSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 10) {
+                MeerkatFaceView(color: meerkatColor.selection)
+                    .frame(width: 42, height: 31)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(suggestion.category.title)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(suggestionColor(suggestion.category))
+                    Text(suggestion.duration)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.56))
+                }
+                Spacer()
+                Button {
+                    manager.setExpanded(false)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(7)
+                        .background(.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.72))
+            }
+
+            Text(suggestion.action)
+                .font(.system(size: 19, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(suggestion.note)
+                .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                .foregroundStyle(.white.opacity(0.58))
+                .lineLimit(2)
+
+            HStack(spacing: 8) {
+                capsuleButton("別の提案", icon: "arrow.trianglehead.2.clockwise.rotate.90", prominent: false, collapses: false) {
+                    showSuggestion(.shuffled())
+                }
+                capsuleButton("計測を再開", icon: "play.fill", prominent: true, collapses: true) {
+                    measurement.resume()
+                    breakSuggestion = nil
+                }
+            }
+        }
+        .padding(.horizontal, 3)
+        .padding(.vertical, 1)
+    }
+
+    private var capsuleBackground: some View {
+        NotchPanelShape(radius: manager.isExpanded ? 20 : 16)
+            .fill(Color.black.opacity(0.96))
+    }
+
+    private func metric(title: String, value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.48))
+            Text(value)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(1)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(9)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    private func capsuleButton(
+        _ title: String,
+        icon: String,
+        prominent: Bool,
+        collapses: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            action()
+            if collapses { manager.setExpanded(false) }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(prominent ? .black : .white.opacity(0.82))
+        .background(
+            prominent ? Color.white : Color.white.opacity(0.10),
+            in: Capsule()
+        )
+        .disabled(measurement.isChanging)
+    }
+
+    private func suggestionColor(_ category: BreakSuggestion.Category) -> Color {
+        switch category {
+        case .eyes: Color(red: 0.42, green: 0.72, blue: 1.0)
+        case .body: Color(red: 0.48, green: 0.90, blue: 0.67)
+        case .weekend: Color(red: 0.72, green: 0.58, blue: 1.0)
+        }
+    }
+
+    private func showSuggestion(_ suggestion: BreakSuggestion) {
+        suggestionCollapseTask?.cancel()
+        breakSuggestion = suggestion
+        manager.setExpanded(true)
+        suggestionCollapseTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            manager.setExpanded(false)
+        }
+    }
+
+    private var compactTitle: String {
+        if measurement.isOnBreak { return "休憩中" }
+        if measurement.hasSession { return "見守り中" }
+        return "計測を始めよう"
+    }
+
+    private var expandedTitle: String {
+        if measurement.isOnBreak { return "目を休めています" }
+        if measurement.hasSession {
+            switch measurement.fatigueLevel {
+            case "高": return "そろそろ休憩しよう"
+            case "中": return "少し疲れがたまっています"
+            default: return "集中を静かに見守っています"
+            }
+        }
+        return "今日の目を見守ろう"
+    }
+
+    private var scoreText: String {
+        guard let score = measurement.fatigueScore else { return "--%" }
+        return "\(Int(score.rounded()))%"
+    }
+
+    private var fatigueLevelText: String {
+        measurement.isOnBreak ? "休憩中" : (measurement.fatigueLevel ?? "計測前")
+    }
+
+    private var elapsedText: String {
+        let seconds = measurement.workSeconds
+        return seconds >= 3600
+            ? String(format: "%d:%02d", seconds / 3600, (seconds % 3600) / 60)
+            : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var statusColor: Color {
+        if measurement.isOnBreak { return Color(red: 0.52, green: 0.72, blue: 1.0) }
+        switch measurement.fatigueLevel {
+        case "高": return Color(red: 1.0, green: 0.48, blue: 0.52)
+        case "中": return Color(red: 1.0, green: 0.72, blue: 0.32)
+        default: return Color(red: 0.48, green: 0.90, blue: 0.67)
+        }
+    }
+}
+
+/// 画面上端とは直線で接続し、下側だけを控えめに丸めるノッチ用形状。
+private struct NotchPanelShape: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(radius, rect.width / 2, rect.height)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX - r, y: rect.maxY),
+            control: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: rect.maxY - r),
+            control: CGPoint(x: rect.minX, y: rect.maxY)
+        )
+        path.closeSubpath()
+        return path
+    }
+}
+#endif
