@@ -103,7 +103,9 @@ struct ContentView: View {
             }
             if let latest = measurement.latestRecord {
                 let count = latest.events.count(where: { $0.kind == .blink })
-                Text("直近の保存記録：\(latest.startedAt.formatted(date: .abbreviated, time: .shortened))、瞬き \(count) 回")
+                let date = DisplayDateFormat.fullDate.string(from: latest.startedAt)
+                let time = DisplayDateFormat.time.string(from: latest.startedAt)
+                Text("直近の保存記録：\(date) \(time)、瞬き \(count) 回")
             }
             if let breakSummary = measurement.latestBreakSummary {
                 Text(breakSummary)

@@ -3,7 +3,7 @@ import FirebaseAuth
 import FirebaseCore
 
 struct ReportView: View {
-    @ObservedObject var store: iPhoneStore
+    let today: Date
     @Environment(\.scenePhase) private var scenePhase
     @State private var report: DailyBlinkReport?
     @State private var status = "記録を読み込み中…"
@@ -32,7 +32,7 @@ struct ReportView: View {
 
                 // 日付・期間ラベル
                 HStack {
-                    Text(Date.now.formatted(.dateTime.month().day()))
+                    Text(DisplayDateFormat.fullDate.string(from: today))
                     Spacer()
                     Text("今日")
                 }
@@ -41,7 +41,7 @@ struct ReportView: View {
 
                 // 警告バナー
                 NavigationLink {
-                    ReportDetailView(metric: .blink)
+                    ReportDetailView(metric: .blink, today: today)
                 } label: {
                     HStack {
                         Image(systemName: "chart.line.uptrend.xyaxis")
@@ -65,7 +65,7 @@ struct ReportView: View {
 
                 // 瞬きカード
                 NavigationLink {
-                    ReportDetailView(metric: .blink)
+                    ReportDetailView(metric: .blink, today: today)
                 } label: {
                     metricCard(
                         title: "瞬き",
@@ -80,7 +80,7 @@ struct ReportView: View {
 
                 // 画面との距離カード
                 NavigationLink {
-                    ReportDetailView(metric: .proximity)
+                    ReportDetailView(metric: .proximity, today: today)
                 } label: {
                     metricCard(
                         title: "顔の近さ",
@@ -95,7 +95,7 @@ struct ReportView: View {
 
                 // 連続作業カード
                 NavigationLink {
-                    ReportDetailView(metric: .work)
+                    ReportDetailView(metric: .work, today: today)
                 } label: {
                     metricCard(
                         title: "平均連続作業時間",
@@ -113,17 +113,17 @@ struct ReportView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
-        .task(id: scenePhase) {
+        .task(id: scenePhase == .active ? today : nil) {
             guard scenePhase == .active else { return }
-            await loadToday()
+            await loadReport(for: today)
         }
-        .refreshable { await loadToday() }
+        .refreshable { await loadReport(for: today) }
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
         #endif
     }
 
-    private func loadToday() async {
+    private func loadReport(for day: Date) async {
         report = nil
         status = "記録を読み込み中…"
         guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
@@ -131,13 +131,15 @@ struct ReportView: View {
             return
         }
         do {
-            let today = try await DailyBlinkReport.load(for: uid, on: .now)
-            guard !Task.isCancelled, Auth.auth().currentUser?.uid == uid else { return }
-            report = today
-            status = today.averageRate != nil || today.metrics.proximityAverage != nil || today.metrics.workAverage != nil
+            let dailyReport = try await DailyBlinkReport.load(for: uid, on: day)
+            guard !Task.isCancelled, Calendar.autoupdatingCurrent.isDateInToday(day),
+                  Auth.auth().currentUser?.uid == uid else { return }
+            report = dailyReport
+            status = dailyReport.averageRate != nil || dailyReport.metrics.proximityAverage != nil || dailyReport.metrics.workAverage != nil
                 ? "今日の計測記録" : "今日の計測記録がありません。"
         } catch {
-            guard !Task.isCancelled, Auth.auth().currentUser?.uid == uid else { return }
+            guard !Task.isCancelled, Calendar.autoupdatingCurrent.isDateInToday(day),
+                  Auth.auth().currentUser?.uid == uid else { return }
             status = "記録を読み込めませんでした。"
         }
     }

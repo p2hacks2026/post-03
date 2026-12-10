@@ -7,11 +7,12 @@ import FirebaseCore
 struct ReportDetailView: View {
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     let metric: ReportMetric
+    let today: Date
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPeriod: ReportPeriod = .day
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedDay: Date?
-    @State private var chartScrollPosition = Calendar.current.startOfDay(for: .now)
+    @State private var chartScrollPosition: Date
     @State private var positionedDay: Date?
     private let visibleChartSeconds: TimeInterval = 4 * 60 * 60
     @State private var weekPage = 0
@@ -30,6 +31,12 @@ struct ReportDetailView: View {
     @State private var monthlyStatus = "記録を読み込み中…"
     @State private var dailyReport: DailyBlinkReport?
     @State private var dailyMessage = "記録を読み込み中…"
+
+    init(metric: ReportMetric, today: Date) {
+        self.metric = metric
+        self.today = today
+        _chartScrollPosition = State(initialValue: today)
+    }
 
     var body: some View {
         ScrollView {
@@ -169,6 +176,10 @@ struct ReportDetailView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        .onChange(of: displayedDay) { _, day in
+            chartScrollPosition = day
+            positionedDay = nil
+        }
         .task(id: dayLoadDate) {
             guard let day = dayLoadDate else { return }
             await loadDailyReport(on: day)
@@ -202,8 +213,6 @@ struct ReportDetailView: View {
         #endif
     }
 
-    private var weekToday: Date { Calendar.current.startOfDay(for: .now) }
-
     private func weekDate(_ offset: Int, from date: Date) -> Date {
         Calendar.current.date(byAdding: .day, value: offset, to: date) ?? date
     }
@@ -212,7 +221,6 @@ struct ReportDetailView: View {
 
         /// ページ0は今週。曜日順は月曜から日曜で固定し、負のページ番号で過去へ移動する。
     private func weekRange(for page: Int) -> Range<Date> {
-        let today = weekToday
         let weekday = Calendar.current.component(.weekday, from: today)
         let daysSinceMonday = (weekday + 5) % 7
         let start = weekDate(7 * page - daysSinceMonday, from: today)
@@ -230,7 +238,7 @@ struct ReportDetailView: View {
     private var weekLoadRange: Range<Date>? {
         guard scenePhase == .active, selectedPeriod == .week else { return nil }
         let oldest = weekRange(for: oldestWeekPage).lowerBound
-        return weekDate(-7, from: oldest)..<weekDate(1, from: weekToday)
+        return weekDate(-7, from: oldest)..<weekDate(1, from: today)
     }
 
     private func loadWeeklyReport(in range: Range<Date>) async {
@@ -259,7 +267,7 @@ struct ReportDetailView: View {
 
     private var displayedMonth: DateInterval? {
         let calendar = Calendar.current
-        guard let current = calendar.dateInterval(of: .month, for: .now),
+        guard let current = calendar.dateInterval(of: .month, for: today),
               let date = calendar.date(byAdding: .month, value: -monthsBack, to: current.start) else { return nil }
         return calendar.dateInterval(of: .month, for: date)
     }
@@ -267,7 +275,7 @@ struct ReportDetailView: View {
         /// 横軸は月末まで表示しつつ、Firestoreの集計範囲は今日までに制限する。
     private var displayedMonthRange: Range<Date>? {
         guard let month = displayedMonth else { return nil }
-        let tomorrow = weekDate(1, from: weekToday)
+        let tomorrow = weekDate(1, from: today)
         return month.start..<min(month.end, tomorrow)
     }
 
@@ -311,7 +319,7 @@ struct ReportDetailView: View {
 
     private var displayedYearStart: Date {
         let calendar = Calendar.current
-        let start = calendar.dateInterval(of: .year, for: .now)?.start ?? weekToday
+        let start = calendar.dateInterval(of: .year, for: today)?.start ?? today
         return calendar.date(byAdding: .year, value: -yearsBack, to: start) ?? start
     }
 
@@ -327,7 +335,7 @@ struct ReportDetailView: View {
             return
         }
         do {
-            let report = try await YearlyBlinkReport.load(for: uid, yearStart: year, today: weekToday, refresh: refresh)
+            let report = try await YearlyBlinkReport.load(for: uid, yearStart: year, today: today, refresh: refresh)
             guard !Task.isCancelled, yearLoadDate == year, Auth.auth().currentUser?.uid == uid else { return }
             yearlyReport = report
             yearlyStatus = "記録のない月は集計しません。"
@@ -338,11 +346,11 @@ struct ReportDetailView: View {
     }
 
     private var displayedDay: Date {
-        selectedDay ?? Calendar.current.startOfDay(for: .now)
+        min(selectedDay ?? today, today)
     }
 
     private var isToday: Bool {
-        Calendar.current.isDateInToday(displayedDay)
+        Calendar.current.isDate(displayedDay, inSameDayAs: today)
     }
 
     private var dayLoadDate: Date? {
@@ -433,13 +441,10 @@ struct ReportDetailView: View {
 
     private func moveDay(by offset: Int) {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
         guard let next = calendar.date(byAdding: .day, value: offset, to: displayedDay),
               next <= today else { return }
         dailyReport = nil
         dailyMessage = "記録を読み込み中…"
-        chartScrollPosition = next
-        positionedDay = nil
         selectedDay = next == today ? nil : next
     }
 
@@ -548,7 +553,7 @@ struct ReportDetailView: View {
         case .year:
             let rates = yearlyReport?.months.map { $0?.value(for: metric) } ?? []
             let months = Array(1...12)
-            let currentMonth = Calendar.current.component(.month, from: .now)
+            let currentMonth = Calendar.current.component(.month, from: today)
             let upper = max(metric.minimumUpperBound, (rates.compactMap { $0 } + [yearlyReport?.previousAverage(for: metric) ?? 0]).max()?.rounded(.up) ?? 0)
             Chart {
                 ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
@@ -662,14 +667,16 @@ struct ReportDetailView: View {
 
     private var periodSubtitle: String {
         switch selectedPeriod {
-        case .day: return displayedDay.formatted(.dateTime.month().day())
+        case .day:
+            return DisplayDateFormat.shortDate.string(from: displayedDay)
         case .week:
-            let format = Date.FormatStyle.dateTime.month(.defaultDigits).day()
-            let start = visibleWeek.lowerBound
-            let end = weekDate(-1, from: visibleWeek.upperBound)
-            return "\(start.formatted(format))–\(end.formatted(format))"
-        case .month: return displayedMonth?.start.formatted(.dateTime.year().month()) ?? "月"
-        case .year: return "\(Calendar.current.component(.year, from: .now) - yearsBack)年"
+            let start = DisplayDateFormat.shortDate.string(from: visibleWeek.lowerBound)
+            let end = DisplayDateFormat.shortDate.string(from: weekDate(-1, from: visibleWeek.upperBound))
+            return "\(start)–\(end)"
+        case .month:
+            return displayedMonth.map { DisplayDateFormat.yearMonth.string(from: $0.start) } ?? "月"
+        case .year:
+            return DisplayDateFormat.year.string(from: displayedYearStart)
         }
     }
 
