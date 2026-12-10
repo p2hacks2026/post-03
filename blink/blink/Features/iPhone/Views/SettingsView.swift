@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var guideDevice: SettingsDevice?
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     #if os(iOS)
+    @State private var isNotificationExpanded = false
     @ObservedObject private var watchSync = MeerkatWatchColorSync.shared
     @AppStorage(NotificationPersonality.storageKey) private var notificationPersonality = NotificationPersonality.balanced
     #endif
@@ -25,16 +26,7 @@ struct SettingsView: View {
 
                 #if os(iOS)
                 SettingsSection(title: "通知") {
-                    HStack {
-                        Text("通知のタイミング")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(iPhoneTheme.textPrimary)
-                            .accessibilityHidden(true)
-                        Spacer(minLength: 12)
-                        notificationMenu
-                    }
-                    .padding(.horizontal, 16)
-                    .iPhoneCard()
+                    notificationCard
                 }
                 #endif
 
@@ -137,29 +129,44 @@ struct SettingsView: View {
     }
 
     #if os(iOS)
-    private var notificationMenu: some View {
-        Menu {
-            Picker("通知のタイミング", selection: $notificationPersonality) {
-                ForEach(NotificationPersonality.allCases) { personality in
-                    Text(personality.title).tag(personality)
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(notificationPersonality.title)
-                    .font(.subheadline.weight(.semibold))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
+    private var notificationCard: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("通知のタイミング")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(iPhoneTheme.textPrimary)
                     .accessibilityHidden(true)
+                Spacer(minLength: 12)
+                Button {
+                    isNotificationExpanded.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(notificationPersonality.title)
+                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: isNotificationExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(iPhoneTheme.accentPurple)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("通知のタイミング")
+                .accessibilityValue("\(notificationPersonality.title)、\(isNotificationExpanded ? "展開中" : "折りたたみ中")")
             }
-            .foregroundStyle(iPhoneTheme.accentPurple)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 16)
+
+            if isNotificationExpanded {
+                Divider().padding(.horizontal, 16)
+
+                NotificationModeOptions(selection: $notificationPersonality)
+                    .padding(12)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("通知のタイミング")
-        .accessibilityValue(notificationPersonality.title)
+        .iPhoneCard()
     }
+
     private var watchStatus: DeviceStatus {
         switch watchSync.isWatchLinked {
         case true?: .confirmed("連携済み")
@@ -395,6 +402,54 @@ private struct DeviceGuidePopup: View {
             .padding(.vertical, 18)
             .background(lavender.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
         }
+    }
+}
+#endif
+
+#if os(iOS)
+private struct NotificationModeOptions: View {
+    @Binding var selection: NotificationPersonality
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(NotificationPersonality.allCases) { personality in
+                option(personality)
+            }
+        }
+    }
+
+    private func option(_ personality: NotificationPersonality) -> some View {
+        let isSelected = selection == personality
+        return Button {
+            selection = personality
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(personality.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(iPhoneTheme.textPrimary)
+                    Text(personality.detail)
+                        .font(.caption)
+                        .foregroundStyle(iPhoneTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.body)
+                    .foregroundStyle(isSelected ? iPhoneTheme.accentPurple : iPhoneTheme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(
+                isSelected ? iPhoneTheme.softPurple : Color.clear,
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 #endif
