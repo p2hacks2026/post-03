@@ -4,6 +4,7 @@ struct HomeView: View {
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @ObservedObject var store: iPhoneStore
     let history: SessionHistory
+    let today: Date
 
     var body: some View {
         ScrollView {
@@ -11,7 +12,7 @@ struct HomeView: View {
                 // ヘッダー
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(store.dateText)
+                        Text(DisplayDateFormat.fullDate.string(from: today))
                             .font(.subheadline)
                             .foregroundStyle(iPhoneTheme.textSecondary)
                         Text("今日の目の調子")

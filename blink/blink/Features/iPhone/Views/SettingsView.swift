@@ -6,6 +6,9 @@ struct SettingsView: View {
     @Binding var selectedTab: iPhoneTab
     @State private var isMeerkatPickerPresented = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    #if os(iOS)
+    @AppStorage(NotificationPersonality.storageKey) private var notificationPersonality = NotificationPersonality.balanced
+    #endif
 
     var body: some View {
         ScrollView {
@@ -57,41 +60,45 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
 
-                // 通知セクション
+#if os(iOS)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("通知")
                         .font(.caption)
                         .foregroundStyle(iPhoneTheme.textSecondary)
                         .padding(.leading, 4)
 
-                    VStack(spacing: 0) {
-                        HStack {
-                            Text("通知のタイミング")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(iPhoneTheme.textPrimary)
-                            Spacer()
-                            Text(store.notificationIntervalText)
-                                .font(.subheadline)
-                                .foregroundStyle(iPhoneTheme.textSecondary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(iPhoneTheme.textSecondary)
+                    HStack {
+                        Text("通知のタイミング")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(iPhoneTheme.textPrimary)
+                            .accessibilityHidden(true)
+                        Spacer(minLength: 12)
+                        Menu {
+                            Picker("通知のタイミング", selection: $notificationPersonality) {
+                                ForEach(NotificationPersonality.allCases) { personality in
+                                    Text(personality.title).tag(personality)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(notificationPersonality.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(iPhoneTheme.accentPurple)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 16)
-
-                        Divider()
-
-                        Toggle(isOn: $store.isSubtleNotificationEnabled) {
-                            Text("控えめな通知")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(iPhoneTheme.textPrimary)
-                        }
-                        .tint(iPhoneTheme.barLightPurple)
-                        .padding(.vertical, 12)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("通知のタイミング")
+                        .accessibilityValue(notificationPersonality.title)
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 16)
                     .iPhoneCard()
                 }
+#endif
 
                 // 画面とデバイスセクション
                 VStack(alignment: .leading, spacing: 8) {

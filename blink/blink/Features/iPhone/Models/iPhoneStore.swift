@@ -31,14 +31,12 @@ struct MetricPoint: Identifiable {
 final class iPhoneStore: ObservableObject {
     // MARK: - ホーム画面用データ
     @Published var userName: String = "さくら"
-    @Published var dateText: String = "12月6日 (日)"
     @Published var isPCConnected: Bool = true
     @Published var currentStatusText: String = "休憩中"
 
     // 前回比
 
     // MARK: - レポート一覧用データ
-    @Published var reportDateText: String = "12月6日"
     @Published var alertTimeText: String = "10:30"
     @Published var alertTitle: String = "瞬きが減少"
     @Published var alertDetailText: String = "8 → 15回/分"
@@ -83,8 +81,6 @@ final class iPhoneStore: ObservableObject {
     }()
 
     // MARK: - 設定画面用データ
-    @Published var notificationIntervalText: String = "20分ごと"
-    @Published var isSubtleNotificationEnabled: Bool = true
     @Published var isAutoDisplayAdjustEnabled: Bool = true
     @Published var isAppleWatchEnabled: Bool = false
 }

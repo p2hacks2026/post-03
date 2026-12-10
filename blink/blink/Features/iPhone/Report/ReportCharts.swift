@@ -52,9 +52,11 @@ struct ReportLineChart: View {
         .chartXVisibleDomain(length: visibleSeconds)
         .chartScrollPosition(x: $scrollPosition)
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour)) {
+            AxisMarks(values: .stride(by: .hour)) { axis in
                 AxisGridLine()
-                AxisValueLabel(format: .dateTime.hour().minute())
+                if let date = axis.as(Date.self) {
+                    AxisValueLabel { Text(DisplayDateFormat.time.string(from: date)) }
+                }
             }
         }
         .chartYScale(domain: 0...max(minimumUpperBound, (points.map(\.value).max() ?? 0).rounded(.up)))
@@ -106,8 +108,10 @@ struct ReportBarChart: View {
         }
         .chartXScale(domain: range.lowerBound...range.upperBound)
         .chartXAxis {
-            AxisMarks(values: axisDates) {
-                AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
+            AxisMarks(values: axisDates) { axis in
+                if let date = axis.as(Date.self) {
+                    AxisValueLabel { Text(DisplayDateFormat.shortDate.string(from: date)) }
+                }
             }
         }
         .chartYScale(domain: 0...upper)

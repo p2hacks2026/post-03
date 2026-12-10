@@ -1,9 +1,13 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct iPhoneRootView: View {
     @StateObject private var store = iPhoneStore()
     @StateObject private var history = SessionHistory()
     @Environment(\.scenePhase) private var scenePhase
+    @State private var today = Calendar.autoupdatingCurrent.startOfDay(for: .now)
     @State private var selectedTab: iPhoneTab = .home
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
@@ -21,6 +25,18 @@ struct iPhoneRootView: View {
                 .transition(.opacity)
             }
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { refreshToday() }
+        }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshToday()
+        }
+        #endif
+    }
+
+    private func refreshToday() {
+        today = Calendar.autoupdatingCurrent.startOfDay(for: .now)
     }
 
     private struct HistoryRequest: Equatable {
@@ -36,10 +52,10 @@ struct iPhoneRootView: View {
             Group {
                 switch selectedTab {
                 case .home:
-                    HomeView(store: store, history: history)
+                    HomeView(store: store, history: history, today: today)
                 case .report:
                     NavigationStack {
-                        ReportView(store: store, selectedTab: $selectedTab)
+                        ReportView(today: today, selectedTab: $selectedTab)
                     }
                 case .settings:
                     SettingsView(store: store, selectedTab: $selectedTab)

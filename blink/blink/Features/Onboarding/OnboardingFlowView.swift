@@ -12,6 +12,8 @@ enum NotificationPersonality: String, CaseIterable, Identifiable {
     case balanced
     case clear
 
+    static let storageKey = "notificationPersonality"
+
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -44,7 +46,7 @@ struct OnboardingFlowView: View {
     let onComplete: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("notificationPersonality") private var savedPersonality = NotificationPersonality.balanced.rawValue
+    @AppStorage(NotificationPersonality.storageKey) private var savedPersonality = NotificationPersonality.balanced.rawValue
     @AppStorage("appleAccountUserIdentifier") private var appleAccountUserIdentifier = ""
 
     @State private var step = Step.splash
