@@ -1,9 +1,5 @@
 import SwiftUI
 
-enum WatchMeerkatColor: String, CaseIterable {
-    case brown, orange, pink, green, blue, purple
-}
-
 enum WatchMeerkatPose {
     case face
     case fullBody
@@ -11,7 +7,7 @@ enum WatchMeerkatPose {
 }
 
 struct WatchMeerkatView: View {
-    let color: WatchMeerkatColor
+    let color: MeerkatColor
     let pose: WatchMeerkatPose
 
     var body: some View {
@@ -62,9 +58,7 @@ struct WatchMeerkatView: View {
 
     private func part(_ name: String, frame: CGRect, crouched: Bool = true) -> some View {
         let usesCrouchedAsset = crouched && name != "eyes_blink"
-        let assetName = usesCrouchedAsset
-            ? "\(color.rawValue)_crouch_\(name)"
-            : "\(color.rawValue)_\(name)"
+        let assetName = color.assetName(name, crouched: usesCrouchedAsset)
 
         return Image(assetName)
             .resizable()

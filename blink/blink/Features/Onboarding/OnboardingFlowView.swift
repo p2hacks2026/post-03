@@ -544,6 +544,7 @@ private struct LivingMeerkatView: View {
     var emphasizesBlink = false
     var celebrates = false
 
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
     @State private var animationOrigin = Date.now
@@ -561,6 +562,7 @@ private struct LivingMeerkatView: View {
             let secondary = reduceMotion ? 0 : sin(time * secondarySpeed + 0.8)
 
             OnboardingMeerkatRig(
+                color: meerkatColor.selection,
                 pose: pose,
                 blinking: blinking,
                 breath: breath,
@@ -599,6 +601,7 @@ private struct LivingMeerkatView: View {
 }
 
 private struct OnboardingMeerkatRig: View {
+    let color: MeerkatColor
     let pose: MeerkatPose
     let blinking: Bool
     let breath: Double
@@ -709,7 +712,7 @@ private struct OnboardingMeerkatRig: View {
         crouched: Bool
     ) -> some View {
         let placement = geometry[part]!
-        return Image(MeerkatColor.brown.assetName(for: part, crouched: crouched))
+        return Image(color.assetName(for: part, crouched: crouched))
             .resizable()
             .frame(width: placement.size.width, height: placement.size.height)
             .position(
@@ -757,6 +760,7 @@ private struct OnboardingMeerkatRig: View {
 }
 
 private struct PeekingMeerkatView: View {
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
     @State private var animationOrigin = Date.now
@@ -769,6 +773,7 @@ private struct PeekingMeerkatView: View {
 
             ZStack(alignment: .leading) {
                 OnboardingMeerkatRig(
+                    color: meerkatColor.selection,
                     pose: .gentle,
                     blinking: time.truncatingRemainder(dividingBy: 3.4) > 3.18,
                     breath: breath,

@@ -9,7 +9,7 @@ struct MeerkatAssetAuditView: View {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(MeerkatColor.allCases) { color in
                     VStack(spacing: 8) {
-                        Text("\(color.label) / \(color.rawValue)")
+                        Text("\(color.characterName) / \(color.rawValue)")
                             .font(.headline)
 
                         HStack(spacing: 4) {

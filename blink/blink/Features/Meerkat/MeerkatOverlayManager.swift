@@ -6,7 +6,6 @@ import SwiftUI
 @MainActor
 final class MeerkatOverlayManager: ObservableObject {
     @Published private(set) var isShowing = false
-    @Published var selectedColor: MeerkatColor = .brown
 
     private var panel: MeerkatPanel?
     private var dismissalTask: Task<Void, Never>?
@@ -56,7 +55,6 @@ final class MeerkatOverlayManager: ObservableObject {
         currentLevel = level
         let start = Date()
         let meerkat = MeerkatAnimationView(
-            color: selectedColor,
             level: level,
             startDate: start,
             persistsUntilDismissed: persistsUntilDismissed,
@@ -70,7 +68,6 @@ final class MeerkatOverlayManager: ObservableObject {
             content = AnyView(MeerkatNotificationOverlayView(
                 prompt: prompt ?? "",
                 level: level,
-                color: selectedColor,
                 startDate: start,
                 startsCrouched: startsCrouched,
                 canStartBreak: canStartBreak,
@@ -149,7 +146,6 @@ final class MeerkatPanel: NSPanel {
 private struct MeerkatNotificationOverlayView: View {
     let prompt: String
     let level: RestAlertLevel
-    let color: MeerkatColor
     let startDate: Date
     let startsCrouched: Bool
     let canStartBreak: Bool
@@ -180,7 +176,6 @@ private struct MeerkatNotificationOverlayView: View {
             }
 
             MeerkatAnimationView(
-                color: color,
                 level: level,
                 startDate: startDate,
                 persistsUntilDismissed: true,

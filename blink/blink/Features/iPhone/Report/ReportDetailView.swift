@@ -5,6 +5,7 @@ import FirebaseCore
 
 /// 3指標で期間移動とグラフを共有する。表示する指標はカードの遷移先で指定する。
 struct ReportDetailView: View {
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     let metric: ReportMetric
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPeriod: ReportPeriod = .day
@@ -125,7 +126,7 @@ struct ReportDetailView: View {
                 // 下部サマリーカード
                 if selectedPeriod == .day {
                     HStack(spacing: 14) {
-                        MeerkatFaceView()
+                        MeerkatFaceView(color: meerkatColor.selection)
                             .frame(width: 36, height: 36)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(isToday ? "今日の計測" : "この日の計測")

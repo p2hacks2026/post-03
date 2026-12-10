@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     #if os(macOS)
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @ObservedObject var measurement: MeasurementController
     @ObservedObject var meerkatOverlay: MeerkatOverlayManager
     @AppStorage("hasCompletedMacOnboardingV1") private var hasCompletedMacOnboarding = false
@@ -145,9 +146,9 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("ミーアキャット開発プレビュー")
                     .font(.headline)
-                Picker("カラー", selection: $meerkatOverlay.selectedColor) {
+                Picker("カラー", selection: $meerkatColor.selection) {
                     ForEach(MeerkatColor.allCases) { color in
-                        Text(color.label).tag(color)
+                        Text(color.characterName).tag(color)
                     }
                 }
                 .pickerStyle(.segmented)

@@ -31,36 +31,9 @@ enum MeerkatAnimationState: Equatable, Sendable {
     }
 }
 
-enum MeerkatColor: String, CaseIterable, Identifiable, Codable, Sendable {
-    case brown, orange, pink, green, blue, purple
-
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .brown: "ブラウン"
-        case .orange: "オレンジ"
-        case .pink: "ピンク"
-        case .green: "グリーン"
-        case .blue: "ちょこみ"
-        case .purple: "パープル"
-        }
-    }
-
-    init(label: String) {
-        let normalized = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch normalized {
-        case "brown", "ブラウン", "茶", "ちゃ": self = .brown
-        case "orange", "オレンジ", "橙", "だいだい": self = .orange
-        case "pink", "ピンク", "桃", "もも": self = .pink
-        case "green", "グリーン", "緑", "みどり": self = .green
-        case "blue", "ブルー", "青", "あお", "ちょこみ": self = .blue
-        case "purple", "パープル", "紫", "むらさき": self = .purple
-        default: self = .brown
-        }
-    }
-
+extension MeerkatColor {
     func assetName(for part: MeerkatPart, crouched: Bool) -> String {
-        crouched ? "\(rawValue)_crouch_\(part.rawValue)" : "\(rawValue)_\(part.rawValue)"
+        assetName(part.rawValue, crouched: crouched)
     }
 }
 

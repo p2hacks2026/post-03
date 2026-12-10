@@ -17,7 +17,8 @@ private struct AnimationPose {
 }
 
 struct MeerkatAnimationView: View {
-    let color: MeerkatColor
+    @ObservedObject private var meerkatColor = MeerkatColorStore.shared
+    private var color: MeerkatColor { meerkatColor.selection }
     let level: RestAlertLevel
     let startDate: Date
     let persistsUntilDismissed: Bool

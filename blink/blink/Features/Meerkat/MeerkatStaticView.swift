@@ -81,7 +81,7 @@ struct MeerkatStaticView: View {
 }
 
 struct MeerkatFaceView: View {
-    var color: MeerkatColor = .brown
+    let color: MeerkatColor
 
     var body: some View {
         let head = PartGeometry.all[.headBase]!.size
