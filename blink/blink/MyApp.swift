@@ -26,11 +26,14 @@ import AppKit
             #if os(iOS)
             iPhoneRootView()
             #elseif os(macOS)
-            ContentView(measurement: measurement, meerkatOverlay: meerkatOverlay)
+            MacRootView(measurement: measurement, meerkatOverlay: meerkatOverlay)
             #else
             ContentView()
             #endif
         }
+        #if os(macOS)
+        .defaultSize(width: 980, height: 680)
+        #endif
         #if os(macOS)
         Window("同期アカウント", id: "sync-account") {
             SyncAccountSection()
