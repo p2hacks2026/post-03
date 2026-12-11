@@ -11,6 +11,13 @@ final class TopStatusCapsuleManager: ObservableObject {
     private let dashboardSize = CGSize(width: 400, height: 220)
     private let recoveryDetailSize = CGSize(width: 680, height: 140)
     private var panel: TopStatusCapsulePanel?
+    private var dragStart: DragStart?
+
+    private enum DragStart {
+        case compact
+        case dashboard
+        case recoveryDetail
+    }
 
     func present(
         measurement: MeasurementController,
@@ -29,8 +36,6 @@ final class TopStatusCapsuleManager: ObservableObject {
     }
 
     func setExpanded(_ expanded: Bool) {
-        if expanded, isExpanded, !isShowingRecoveryDetail { return }
-        if !expanded, !isExpanded { return }
         isExpanded = expanded
         isShowingRecoveryDetail = false
         panel?.resize(
@@ -59,6 +64,68 @@ final class TopStatusCapsuleManager: ObservableObject {
 
     func toggle() {
         setExpanded(!isExpanded)
+    }
+
+    func updateDrag(translation: CGFloat) {
+        if dragStart == nil {
+            dragStart = isShowingRecoveryDetail ? .recoveryDetail : (isExpanded ? .dashboard : .compact)
+        }
+        guard let dragStart else { return }
+
+        let from: CGSize
+        let to: CGSize
+        let directedDistance: CGFloat
+        switch dragStart {
+        case .compact:
+            from = compactSize
+            to = dashboardSize
+            directedDistance = max(0, translation)
+        case .dashboard:
+            from = dashboardSize
+            to = compactSize
+            directedDistance = max(0, -translation)
+        case .recoveryDetail:
+            from = recoveryDetailSize
+            to = compactSize
+            directedDistance = max(0, -translation)
+        }
+
+        let travel = max(1, abs(to.height - from.height))
+        let progress = min(1, directedDistance / travel)
+        let size = CGSize(
+            width: from.width + (to.width - from.width) * progress,
+            height: from.height + (to.height - from.height) * progress
+        )
+        panel?.resize(to: size, animated: false)
+    }
+
+    @discardableResult
+    func finishDrag(translation: CGFloat, predictedTranslation: CGFloat) -> Bool {
+        guard let dragStart else { return isExpanded }
+        self.dragStart = nil
+
+        let movement = abs(translation) > 42 || abs(predictedTranslation) > 72
+        switch dragStart {
+        case .compact:
+            if movement, translation > 0 || predictedTranslation > 0 {
+                showDashboard()
+            } else {
+                setExpanded(false)
+            }
+        case .dashboard:
+            if movement, translation < 0 || predictedTranslation < 0 {
+                setExpanded(false)
+            } else {
+                showDashboard()
+            }
+        case .recoveryDetail:
+            if movement, translation < 0 || predictedTranslation < 0 {
+                setExpanded(false)
+            } else {
+                showRecoveryDetail()
+            }
+        }
+        return isExpanded
     }
 }
 
@@ -116,6 +183,7 @@ private struct TopStatusCapsuleView: View {
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dashboardCollapseTask: Task<Void, Never>?
     @State private var suggestionCollapseTask: Task<Void, Never>?
     @State private var breakSuggestion: BreakSuggestion?
 
@@ -133,9 +201,27 @@ private struct TopStatusCapsuleView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(capsuleBackground)
         .contentShape(NotchPanelShape(radius: manager.isExpanded ? 20 : 16))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                .onChanged { value in
+                    dashboardCollapseTask?.cancel()
+                    suggestionCollapseTask?.cancel()
+                    manager.updateDrag(translation: value.translation.height)
+                }
+                .onEnded { value in
+                    let remainsExpanded = manager.finishDrag(
+                        translation: value.translation.height,
+                        predictedTranslation: value.predictedEndTranslation.height
+                    )
+                    if remainsExpanded, breakSuggestion == nil {
+                        scheduleDashboardCollapse()
+                    }
+                }
+        )
         .onTapGesture {
             guard !manager.isExpanded else { return }
             manager.toggle()
+            scheduleDashboardCollapse()
         }
         .onChange(of: measurement.isOnBreak) { _, isOnBreak in
             if isOnBreak, breakSuggestion == nil {
@@ -146,6 +232,7 @@ private struct TopStatusCapsuleView: View {
             }
         }
         .onDisappear {
+            dashboardCollapseTask?.cancel()
             suggestionCollapseTask?.cancel()
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.isExpanded)
@@ -244,6 +331,7 @@ private struct TopStatusCapsuleView: View {
 
                 Button {
                     manager.showDashboard()
+                    scheduleDashboardCollapse()
                 } label: {
                     Label("戻る", systemImage: "chevron.left")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
@@ -289,16 +377,6 @@ private struct TopStatusCapsuleView: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
 
-                Button {
-                    manager.setExpanded(false)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .frame(width: 24, height: 24)
-                        .background(.white.opacity(0.08), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.62))
             }
 
             HStack(spacing: 7) {
@@ -338,7 +416,9 @@ private struct TopStatusCapsuleView: View {
 
     private var recoveryMetric: some View {
         Button {
+            dashboardCollapseTask?.cancel()
             manager.showRecoveryDetail()
+            scheduleDashboardCollapse()
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Label("休憩効果", systemImage: "chart.xyaxis.line")
@@ -486,16 +566,6 @@ private struct TopStatusCapsuleView: View {
                         .foregroundStyle(.white.opacity(0.56))
                 }
                 Spacer()
-                Button {
-                    manager.setExpanded(false)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(7)
-                        .background(.white.opacity(0.08), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.72))
             }
 
             Text(suggestion.action)
@@ -577,12 +647,22 @@ private struct TopStatusCapsuleView: View {
     }
 
     private func showSuggestion(_ suggestion: BreakSuggestion) {
+        dashboardCollapseTask?.cancel()
         suggestionCollapseTask?.cancel()
         breakSuggestion = suggestion
         manager.setExpanded(true)
         suggestionCollapseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
+            manager.setExpanded(false)
+        }
+    }
+
+    private func scheduleDashboardCollapse() {
+        dashboardCollapseTask?.cancel()
+        dashboardCollapseTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, breakSuggestion == nil else { return }
             manager.setExpanded(false)
         }
     }
