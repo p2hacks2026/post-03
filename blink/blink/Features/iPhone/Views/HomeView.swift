@@ -5,26 +5,22 @@ struct HomeView: View {
     @ObservedObject var store: iPhoneStore
     let history: SessionHistory
     let today: Date
+    let isMacConnected: Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // ヘッダー
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(DisplayDateFormat.fullDate.string(from: today))
-                            .font(.subheadline)
-                            .foregroundStyle(iPhoneTheme.textSecondary)
-                        Text("今日の目の調子")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(iPhoneTheme.textPrimary)
-                    }
-                    Spacer()
+                HStack(alignment: .center) {
+                    Text(DisplayDateFormat.fullDate.string(from: today))
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(iPhoneTheme.textPrimary)
+                    Spacer(minLength: 8)
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(store.isPCConnected ? iPhoneTheme.accentPurple : Color.gray)
+                            .fill(isMacConnected ? iPhoneTheme.accentPurple : Color.gray)
                             .frame(width: 7, height: 7)
-                        Text(store.isPCConnected ? "PC接続中" : "未接続")
+                        Text(isMacConnected ? "接続中" : "未接続")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(iPhoneTheme.textSecondary)
                     }

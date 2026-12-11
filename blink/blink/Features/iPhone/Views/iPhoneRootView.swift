@@ -6,6 +6,7 @@ import UIKit
 struct iPhoneRootView: View {
     @StateObject private var store = iPhoneStore()
     @StateObject private var history = SessionHistory()
+    @ObservedObject private var macConnection = MacConnectionStatus.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var today = Calendar.autoupdatingCurrent.startOfDay(for: .now)
     @State private var selectedTab: iPhoneTab = .home
@@ -52,13 +53,13 @@ struct iPhoneRootView: View {
             Group {
                 switch selectedTab {
                 case .home:
-                    HomeView(store: store, history: history, today: today)
+                    HomeView(store: store, history: history, today: today, isMacConnected: macConnection.isConnected)
                 case .report:
                     NavigationStack {
                         ReportView(today: today, selectedTab: $selectedTab)
                     }
                 case .settings:
-                    SettingsView(history: history, selectedTab: $selectedTab)
+                    SettingsView(history: history, isMacConnected: macConnection.isConnected, selectedTab: $selectedTab)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
