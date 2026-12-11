@@ -7,31 +7,24 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		D41000000000000000000001 /* MeerkatColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41000000000000000000011 /* MeerkatColor.swift */; };
-		D41000000000000000000002 /* MeerkatColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41000000000000000000011 /* MeerkatColor.swift */; };
-		D41000000000000000000003 /* MeerkatWatchColorSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41000000000000000000012 /* MeerkatWatchColorSync.swift */; };
-		D41000000000000000000004 /* MeYasumeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 8242248CF55C3EA854A3844F /* MeYasumeWatch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		C20000000000000000000001 /* MeYasumeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000011 /* MeYasumeWidget.swift */; };
-		C20000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000014 /* Assets.xcassets */; };
-		C20000000000000000000003 /* MeYasumeWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000013 /* MeYasumeWidgetExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		3083EAE3CB8FA5FB7EC5B7BE /* MeYasumeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27092B9B885EFFD17C046AA8 /* MeYasumeWatchApp.swift */; };
 		4405AE795424D2B477A96C38 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92DA3B27CCB9C3A7A3AC7F75 /* Foundation.framework */; };
 		6350850E809162EA56172CD8 /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C83EED3D7039414F5B30D7C /* WatchRootView.swift */; };
 		6BE310028BC281395AFF378A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AAD2ACD34E4128F6E7511F27 /* Assets.xcassets */; };
-		F501CA20B6EAE4EF7E1E129F /* WatchMeerkatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */; };
 		B10000000000000000000004 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000001 /* FirebaseCore */; };
 		B10000000000000000000005 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* FirebaseAuth */; };
 		B10000000000000000000006 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000003 /* FirebaseFirestore */; };
+		C20000000000000000000001 /* MeYasumeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000011 /* MeYasumeWidget.swift */; };
+		C20000000000000000000002 /* ../blink/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000014 /* ../blink/Assets.xcassets */; };
+		C20000000000000000000003 /* MeYasumeWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000013 /* MeYasumeWidgetExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D41000000000000000000001 /* MeerkatColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41000000000000000000011 /* MeerkatColor.swift */; };
+		D41000000000000000000002 /* MeerkatColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41000000000000000000011 /* MeerkatColor.swift */; };
+		D41000000000000000000003 /* MeerkatWatchColorSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41000000000000000000012 /* MeerkatWatchColorSync.swift */; };
+		D41000000000000000000004 /* MeYasumeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 8242248CF55C3EA854A3844F /* MeYasumeWatch.app */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F501CA20B6EAE4EF7E1E129F /* WatchMeerkatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		D41000000000000000000031 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = A1000000000000000000000A /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = D993A2A2D102858E5F7AC9F8;
-			remoteInfo = MeYasumeWatch;
-		};
 		C20000000000000000000051 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A1000000000000000000000A /* Project object */;
@@ -39,20 +32,16 @@
 			remoteGlobalIDString = C20000000000000000000040;
 			remoteInfo = MeYasumeWidgetExtension;
 		};
+		D41000000000000000000031 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1000000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D993A2A2D102858E5F7AC9F8;
+			remoteInfo = MeYasumeWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		D41000000000000000000021 /* Embed Watch Content */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
-			dstSubfolderSpec = 16;
-			files = (
-				D41000000000000000000004 /* MeYasumeWatch.app in Embed Watch Content */,
-			);
-			name = "Embed Watch Content";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		C20000000000000000000033 /* Embed App Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -64,15 +53,20 @@
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D41000000000000000000021 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				D41000000000000000000004 /* MeYasumeWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		D41000000000000000000011 /* MeerkatColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeerkatColor.swift; path = blink/Features/Meerkat/MeerkatColor.swift; sourceTree = SOURCE_ROOT; };
-		D41000000000000000000012 /* MeerkatWatchColorSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeerkatWatchColorSync.swift; path = blink/Features/Meerkat/MeerkatWatchColorSync.swift; sourceTree = SOURCE_ROOT; };
-		C20000000000000000000011 /* MeYasumeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeYasumeWidget.swift; sourceTree = "<group>"; };
-		C20000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		C20000000000000000000013 /* MeYasumeWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MeYasumeWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		C20000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = ../blink/Assets.xcassets; sourceTree = "<group>"; };
 		110F19B6A9CAC8C8DCF2A0BD /* WatchMeerkatView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchMeerkatView.swift; sourceTree = "<group>"; };
 		27092B9B885EFFD17C046AA8 /* MeYasumeWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MeYasumeWatchApp.swift; sourceTree = "<group>"; };
 		2C83EED3D7039414F5B30D7C /* WatchRootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchRootView.swift; sourceTree = "<group>"; };
@@ -80,6 +74,12 @@
 		92DA3B27CCB9C3A7A3AC7F75 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		A10000000000000000000001 /* blink.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = blink.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AAD2ACD34E4128F6E7511F27 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = ../blink/Assets.xcassets; sourceTree = "<group>"; };
+		C20000000000000000000011 /* MeYasumeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeYasumeWidget.swift; sourceTree = "<group>"; };
+		C20000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C20000000000000000000013 /* MeYasumeWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MeYasumeWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C20000000000000000000014 /* ../blink/Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = ../blink/Assets.xcassets; sourceTree = "<group>"; };
+		D41000000000000000000011 /* MeerkatColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeerkatColor.swift; path = blink/Features/Meerkat/MeerkatColor.swift; sourceTree = SOURCE_ROOT; };
+		D41000000000000000000012 /* MeerkatWatchColorSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeerkatWatchColorSync.swift; path = blink/Features/Meerkat/MeerkatWatchColorSync.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -91,13 +91,6 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		C20000000000000000000030 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A10000000000000000000003 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -105,6 +98,13 @@
 				B10000000000000000000004 /* FirebaseCore in Frameworks */,
 				B10000000000000000000005 /* FirebaseAuth in Frameworks */,
 				B10000000000000000000006 /* FirebaseFirestore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20000000000000000000030 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -119,22 +119,21 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		C20000000000000000000020 /* MeYasumeWidget */ = {
-			isa = PBXGroup;
-			children = (
-				C20000000000000000000011 /* MeYasumeWidget.swift */,
-				C20000000000000000000012 /* Info.plist */,
-				C20000000000000000000014 /* Assets.xcassets */,
-			);
-			path = MeYasumeWidget;
-			sourceTree = "<group>";
-		};
 		47303D1B0D5A7258764B3ACA /* watchOS */ = {
 			isa = PBXGroup;
 			children = (
 				92DA3B27CCB9C3A7A3AC7F75 /* Foundation.framework */,
 			);
 			name = watchOS;
+			sourceTree = "<group>";
+		};
+		72FF5E1630CAEA0000145812 /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				D41000000000000000000011 /* MeerkatColor.swift */,
+				D41000000000000000000012 /* MeerkatWatchColorSync.swift */,
+			);
+			name = "Recovered References";
 			sourceTree = "<group>";
 		};
 		7545076866AC7E37B6C59864 /* MeYasumeWatch */ = {
@@ -164,6 +163,7 @@
 				C20000000000000000000020 /* MeYasumeWidget */,
 				7545076866AC7E37B6C59864 /* MeYasumeWatch */,
 				8E8A8BE9CC58F77DCFA773A9 /* Frameworks */,
+				72FF5E1630CAEA0000145812 /* Recovered References */,
 			);
 			sourceTree = "<group>";
 		};
@@ -177,26 +177,19 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		C20000000000000000000020 /* MeYasumeWidget */ = {
+			isa = PBXGroup;
+			children = (
+				C20000000000000000000011 /* MeYasumeWidget.swift */,
+				C20000000000000000000012 /* Info.plist */,
+				C20000000000000000000014 /* ../blink/Assets.xcassets */,
+			);
+			path = MeYasumeWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		C20000000000000000000040 /* MeYasumeWidgetExtension */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = C20000000000000000000041 /* Build configuration list for PBXNativeTarget "MeYasumeWidgetExtension" */;
-			buildPhases = (
-				C20000000000000000000031 /* Sources */,
-				C20000000000000000000030 /* Frameworks */,
-				C20000000000000000000032 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = MeYasumeWidgetExtension;
-			productName = MeYasumeWidgetExtension;
-			productReference = C20000000000000000000013 /* MeYasumeWidgetExtension.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 		A10000000000000000000006 /* blink */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000007 /* Build configuration list for PBXNativeTarget "blink" */;
@@ -227,6 +220,23 @@
 			productReference = A10000000000000000000001 /* blink.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C20000000000000000000040 /* MeYasumeWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C20000000000000000000041 /* Build configuration list for PBXNativeTarget "MeYasumeWidgetExtension" */;
+			buildPhases = (
+				C20000000000000000000031 /* Sources */,
+				C20000000000000000000030 /* Frameworks */,
+				C20000000000000000000032 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MeYasumeWidgetExtension;
+			productName = MeYasumeWidgetExtension;
+			productReference = C20000000000000000000013 /* MeYasumeWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		D993A2A2D102858E5F7AC9F8 /* MeYasumeWatch */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 11245287BF7369B7E67A7712 /* Build configuration list for PBXNativeTarget "MeYasumeWatch" */;
@@ -254,10 +264,10 @@
 				LastSwiftUpdateCheck = 2620;
 				LastUpgradeCheck = 2620;
 				TargetAttributes = {
-					C20000000000000000000040 = {
+					A10000000000000000000006 = {
 						CreatedOnToolsVersion = 26.2;
 					};
-					A10000000000000000000006 = {
+					C20000000000000000000040 = {
 						CreatedOnToolsVersion = 26.2;
 					};
 				};
@@ -286,18 +296,18 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		C20000000000000000000032 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				C20000000000000000000002 /* Assets.xcassets in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		A10000000000000000000009 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C20000000000000000000032 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C20000000000000000000002 /* ../blink/Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -326,15 +336,6 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		C20000000000000000000031 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				C20000000000000000000001 /* MeYasumeWidget.swift in Sources */,
-				D41000000000000000000001 /* MeerkatColor.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		3AA5510993C700C971378845 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -354,94 +355,49 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C20000000000000000000031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C20000000000000000000001 /* MeYasumeWidget.swift in Sources */,
+				D41000000000000000000001 /* MeerkatColor.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		D41000000000000000000030 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			platformFilter = ios;
-			target = D993A2A2D102858E5F7AC9F8 /* MeYasumeWatch */;
-			targetProxy = D41000000000000000000031 /* PBXContainerItemProxy */;
-		};
 		C20000000000000000000050 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			platformFilter = ios;
 			target = C20000000000000000000040 /* MeYasumeWidgetExtension */;
 			targetProxy = C20000000000000000000051 /* PBXContainerItemProxy */;
 		};
+		D41000000000000000000030 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = D993A2A2D102858E5F7AC9F8 /* MeYasumeWatch */;
+			targetProxy = D41000000000000000000031 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		C20000000000000000000042 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = MeYasumeWidget/MeYasumeWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = MeYasumeWidget/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.widget;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		C20000000000000000000043 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = MeYasumeWidget/MeYasumeWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = SRQ8SU87G9;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = MeYasumeWidget/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.widget;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
 		1B061757C47D854B4858B85F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink.gonzo;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -481,15 +437,17 @@
 				CODE_SIGN_ENTITLEMENTS = blink/blink.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = BlinkMac.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
-				"CODE_SIGN_STYLE[sdk=macosx*]" = Automatic;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				"CODE_SIGN_STYLE[sdk=macosx*]" = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				"DEVELOPMENT_TEAM[sdk=macosx*]" = SRQ8SU87G9;
 				ENABLE_APP_SANDBOX = YES;
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_CAMERA = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FirebaseAppInfo.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "瞬きを計測するためにカメラを使用します。";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -501,7 +459,6 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				INFOPLIST_FILE = FirebaseAppInfo.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -520,12 +477,13 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = BlinkMac.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = SRQ8SU87G9;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				ENABLE_APP_SANDBOX = YES;
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_RESOURCE_ACCESS_CAMERA = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FirebaseAppInfo.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "瞬きを計測するためにカメラを使用します。";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -537,7 +495,6 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
-				INFOPLIST_FILE = FirebaseAppInfo.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -551,16 +508,19 @@
 		A1A8B323EB080A83EBC9BDAA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = jp.p2hacks2026.blink.gonzo;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -570,18 +530,67 @@
 			};
 			name = Debug;
 		};
+		C20000000000000000000042 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MeYasumeWidget/MeYasumeWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MeYasumeWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.widgetextension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C20000000000000000000043 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MeYasumeWidget/MeYasumeWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = SRQ8SU87G9;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MeYasumeWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = jp.p2hacks2026.blink.gonzo.widgetextension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		C20000000000000000000041 /* Build configuration list for PBXNativeTarget "MeYasumeWidgetExtension" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				C20000000000000000000042 /* Debug */,
-				C20000000000000000000043 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		11245287BF7369B7E67A7712 /* Build configuration list for PBXNativeTarget "MeYasumeWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -605,6 +614,15 @@
 			buildConfigurations = (
 				A1000000000000000000000C /* Debug */,
 				A1000000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C20000000000000000000041 /* Build configuration list for PBXNativeTarget "MeYasumeWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C20000000000000000000042 /* Debug */,
+				C20000000000000000000043 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -23,6 +23,7 @@ struct MeerkatAnimationView: View {
     let startDate: Date
     let persistsUntilDismissed: Bool
     let startsCrouched: Bool
+    let exitStartedAt: Date?
     let onTap: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,7 +32,7 @@ struct MeerkatAnimationView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 12 : 1.0 / 60)) { context in
             let elapsed = max(0, context.date.timeIntervalSince(startDate))
-            let pose = animationPose(at: elapsed)
+            let pose = animationPose(at: elapsed, currentDate: context.date)
             let standing = reduceMotion ? reducedStanding(for: pose.state) : pose.state.standingAmount
 
             let rig = ZStack(alignment: .topLeading) {
@@ -144,8 +145,8 @@ struct MeerkatAnimationView: View {
             .position(x: geometry.origin.x + geometry.size.width / 2, y: geometry.origin.y + geometry.size.height / 2)
     }
 
-    private func animationPose(at time: TimeInterval) -> AnimationPose {
-        let state = animationState(at: time)
+    private func animationPose(at time: TimeInterval, currentDate: Date) -> AnimationPose {
+        let state = animationState(at: time, currentDate: currentDate)
         var pose = AnimationPose(state: state)
         let exitProgress: Double = { if case .exiting(let p) = state { return p } else { return 0 } }()
         let entryProgress: Double = { if case .enteringCrouched(let p) = state { return p } else { return 1 } }()
@@ -181,8 +182,11 @@ struct MeerkatAnimationView: View {
         return pose
     }
 
-    private func animationState(at time: TimeInterval) -> MeerkatAnimationState {
-        let exitDuration = 0.75
+    private func animationState(at time: TimeInterval, currentDate: Date) -> MeerkatAnimationState {
+        let exitDuration = level.exitDuration
+        if let exitStartedAt {
+            return .exiting(progress: clamped(currentDate.timeIntervalSince(exitStartedAt) / exitDuration))
+        }
         let exitStart = persistsUntilDismissed ? .infinity : level.duration - exitDuration
         if !persistsUntilDismissed, time >= exitStart { return .exiting(progress: clamped((time - exitStart) / exitDuration)) }
 

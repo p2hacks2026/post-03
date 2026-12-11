@@ -17,10 +17,12 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
     @Published private(set) var fatigueScore: Double?
+    @Published private(set) var recoverySummary: DailyRecoverySummary?
     @Published private(set) var todayCumulativeWorkSeconds = 0
     @Published private(set) var continuousWorkSecondsSinceLongBreak = 0
     @Published private(set) var secondsSinceMicroBreak = 0
     @Published private(set) var secondsSinceLastInput = 0
+    @Published private(set) var lastBreakDuration: TimeInterval?
     @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
@@ -50,10 +52,15 @@ final class MeasurementController: ObservableObject {
     private var lastQualifyingBreakEndedAt: Date?
     private var checkpoint: Task<Void, Never>?
     private var fatigueEvaluationTask: Task<Void, Never>?
+#if DEBUG
+    private var recoveryDemoTask: Task<Void, Never>?
+#endif
     private let eyeStrainEvaluator = EyeStrainEvaluator(isDemoMode: false)
+    private var recoveryTracker = EyeStrainRecoveryTracker(isDemoMode: false)
     private let store = MeasurementStore()
 
     var hasSession: Bool { session != nil }
+    var currentSessionID: UUID? { session?.id }
     var isOnBreak: Bool { hasSession && workStartedAt == nil }
     var canEvaluateAutomaticNotifications: Bool {
         hasSession && workStartedAt != nil
@@ -120,6 +127,7 @@ final class MeasurementController: ObservableObject {
     }
 
     private func prepareForNewSession(at now: Date, timeZoneID: String) async {
+        lastBreakDuration = nil
         let timeZone = TimeZone(identifier: timeZoneID) ?? .current
         let todayKey = Self.dayKey(for: now, in: timeZone)
         dailyWorkDayKey = todayKey
@@ -229,6 +237,7 @@ final class MeasurementController: ObservableObject {
     private func completeBreak(at now: Date) {
         guard let start = breakStartedAt else { return }
         let duration = max(0, now.timeIntervalSince(start))
+        lastBreakDuration = duration
         session?.events.append(.init(occurredAt: now, kind: .breakEnded))
         if duration >= 20 {
             lastQualifyingBreakEndedAt = now
@@ -260,6 +269,8 @@ final class MeasurementController: ObservableObject {
             totalWorkMinutes: Double(todayCumulativeWorkSeconds) / 60
         )
         fatigueScore = eyeStrainEvaluator.evaluate(input: input)
+        _ = recoveryTracker.update(input: input)
+        recoverySummary = recoveryTracker.currentSummary()
         saveTimeSnapshot()
     }
 
@@ -282,6 +293,39 @@ final class MeasurementController: ObservableObject {
         fatigueEvaluationTask?.cancel()
         fatigueEvaluationTask = nil
     }
+
+#if DEBUG
+    func playRecoveryBenefitDemo() {
+        recoveryDemoTask?.cancel()
+        recoveryDemoTask = Task { @MainActor [weak self] in
+            let start = Calendar.current.startOfDay(for: Date())
+            let noBreakScores: [Double] = [12, 17, 23, 30, 38, 47, 56, 65, 73, 80, 86, 91]
+            let actualScores: [Double] = [12, 17, 23, 30, 37, 43, 39, 35, 38, 42, 46, 50]
+
+            for count in 1...noBreakScores.count {
+                guard !Task.isCancelled else { return }
+                let points = (0..<count).map { index in
+                    ComparisonDataPoint(
+                        timestamp: start.addingTimeInterval(Double(index) * 15 * 60),
+                        actualScore: actualScores[index],
+                        noBreakScore: noBreakScores[index]
+                    )
+                }
+                let totalActual = points.reduce(0) { $0 + $1.actualScore }
+                let totalNoBreak = points.reduce(0) { $0 + $1.noBreakScore }
+                let reduction = totalNoBreak > 0
+                    ? max(0, (totalNoBreak - totalActual) / totalNoBreak * 100)
+                    : 0
+                self?.recoverySummary = DailyRecoverySummary(
+                    dayStart: start,
+                    reductionPercentage: reduction,
+                    history: points
+                )
+                try? await Task.sleep(for: .milliseconds(380))
+            }
+        }
+    }
+#endif
 
     func loadLatest() async {
         do {
