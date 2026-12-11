@@ -6,10 +6,12 @@ import SwiftUI
 final class TopStatusCapsuleManager: ObservableObject {
     @Published private(set) var isExpanded = false
     @Published private(set) var isShowingRecoveryDetail = false
+    @Published private(set) var displayedSize = CGSize(width: 260, height: 32)
 
     private let compactSize = CGSize(width: 260, height: 32)
     private let dashboardSize = CGSize(width: 400, height: 220)
     private let recoveryDetailSize = CGSize(width: 680, height: 140)
+    private let panelSize = CGSize(width: 680, height: 220)
     private var panel: TopStatusCapsulePanel?
 
     func present(
@@ -18,12 +20,16 @@ final class TopStatusCapsuleManager: ObservableObject {
     ) {
         guard panel == nil else { return }
 
-        let panel = TopStatusCapsulePanel(size: compactSize)
-        panel.contentView = NSHostingView(rootView: TopStatusCapsuleView(
+        let panel = TopStatusCapsulePanel(size: panelSize)
+        let hostingView = TopStatusHostingView(rootView: TopStatusCapsuleView(
             manager: self,
             measurement: measurement,
             meerkatOverlay: meerkatOverlay
         ))
+        hostingView.interactiveSizeProvider = { [weak self] in
+            self?.displayedSize ?? .zero
+        }
+        panel.contentView = hostingView
         self.panel = panel
         panel.presentAtTopCenter()
     }
@@ -31,28 +37,19 @@ final class TopStatusCapsuleManager: ObservableObject {
     func setExpanded(_ expanded: Bool) {
         isExpanded = expanded
         isShowingRecoveryDetail = false
-        panel?.resize(
-            to: expanded ? dashboardSize : compactSize,
-            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        )
+        displayedSize = expanded ? dashboardSize : compactSize
     }
 
     func showRecoveryDetail() {
         isExpanded = true
         isShowingRecoveryDetail = true
-        panel?.resize(
-            to: recoveryDetailSize,
-            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        )
+        displayedSize = recoveryDetailSize
     }
 
     func showDashboard() {
         isExpanded = true
         isShowingRecoveryDetail = false
-        panel?.resize(
-            to: dashboardSize,
-            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        )
+        displayedSize = dashboardSize
     }
 
     func toggle() {
@@ -61,8 +58,6 @@ final class TopStatusCapsuleManager: ObservableObject {
 }
 
 private final class TopStatusCapsulePanel: NSPanel {
-    private var resizeTask: Task<Void, Never>?
-
     init(size: CGSize) {
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
@@ -89,41 +84,6 @@ private final class TopStatusCapsulePanel: NSPanel {
         orderFrontRegardless()
     }
 
-    func resize(to size: CGSize, animated: Bool) {
-        guard let screen = targetScreen else { return }
-        resizeTask?.cancel()
-
-        guard animated else {
-            let target = NSRect(origin: origin(for: size, on: screen), size: size)
-            setFrame(target, display: true, animate: false)
-            return
-        }
-
-        // NSWindow標準のフレームアニメーションは、原点とサイズの補間中に
-        // 画面上端との間へ一瞬サブピクセルの隙間を作ることがある。
-        // 毎フレーム上端を再計算し、ノッチとの接続を保ったまま滑らかに変形する。
-        let startSize = frame.size
-        resizeTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let frameCount = 18
-            for step in 1...frameCount {
-                guard !Task.isCancelled else { return }
-                let linear = CGFloat(step) / CGFloat(frameCount)
-                let progress = linear * linear * (3 - 2 * linear)
-                let currentSize = CGSize(
-                    width: startSize.width + (size.width - startSize.width) * progress,
-                    height: startSize.height + (size.height - startSize.height) * progress
-                )
-                let currentFrame = NSRect(
-                    origin: self.origin(for: currentSize, on: screen),
-                    size: currentSize
-                )
-                self.setFrame(currentFrame, display: true, animate: false)
-                try? await Task.sleep(for: .milliseconds(15))
-            }
-        }
-    }
-
     private var targetScreen: NSScreen? {
         NSScreen.main ?? NSScreen.screens.first
     }
@@ -137,6 +97,26 @@ private final class TopStatusCapsulePanel: NSPanel {
             x: screen.frame.midX - size.width / 2,
             y: screen.frame.maxY - size.height + 1
         )
+    }
+}
+
+/// ウィンドウ自体は最大サイズで固定し、黒い表示領域だけにマウス判定を限定する。
+/// 透明部分は背後のアプリへクリックを通す。
+private final class TopStatusHostingView<Content: View>: NSHostingView<Content> {
+    var interactiveSizeProvider: (() -> CGSize)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let size = interactiveSizeProvider?(), size.width > 0, size.height > 0 else {
+            return nil
+        }
+        let rect = NSRect(
+            x: (bounds.width - size.width) / 2,
+            y: isFlipped ? 0 : bounds.height - size.height,
+            width: size.width,
+            height: size.height
+        )
+        guard rect.contains(point) else { return nil }
+        return super.hitTest(point)
     }
 }
 
@@ -154,36 +134,26 @@ private struct TopStatusCapsuleView: View {
     @State private var breakSuggestion: BreakSuggestion?
 
     var body: some View {
-        Group {
-            if manager.isExpanded {
-                expandedContent
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-            } else {
-                compactContent
-                    .transition(.opacity)
-            }
-        }
-        .padding(manager.isExpanded ? 14 : 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(capsuleBackground)
-        .contentShape(NotchPanelShape(radius: manager.isExpanded ? 20 : 16))
-        .onHover { hovering in
-            isHovering = hovering
-            hoverCollapseTask?.cancel()
-
-            if hovering {
-                dashboardCollapseTask?.cancel()
-                guard !manager.isExpanded else { return }
-                manager.showDashboard()
-            } else {
-                guard breakSuggestion == nil else { return }
-                hoverCollapseTask = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(320))
-                    guard !Task.isCancelled, !isHovering else { return }
-                    manager.setExpanded(false)
+        VStack(spacing: 0) {
+            Group {
+                if manager.isExpanded {
+                    expandedContent
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                } else {
+                    compactContent
+                        .transition(.opacity)
                 }
             }
+            .padding(manager.isExpanded ? 14 : 4)
+            .frame(width: manager.displayedSize.width, height: manager.displayedSize.height)
+            .background(capsuleBackground)
+            .contentShape(NotchPanelShape(radius: manager.isExpanded ? 20 : 16))
+            .onHover(perform: handleHover)
+
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.displayedSize)
         .onChange(of: measurement.isOnBreak) { _, isOnBreak in
             if isOnBreak, breakSuggestion == nil {
                 showSuggestion(.shuffled())
@@ -198,6 +168,24 @@ private struct TopStatusCapsuleView: View {
             suggestionCollapseTask?.cancel()
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.isExpanded)
+    }
+
+    private func handleHover(_ hovering: Bool) {
+        isHovering = hovering
+        hoverCollapseTask?.cancel()
+
+        if hovering {
+            dashboardCollapseTask?.cancel()
+            guard !manager.isExpanded else { return }
+            manager.showDashboard()
+        } else {
+            guard breakSuggestion == nil else { return }
+            hoverCollapseTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled, !isHovering else { return }
+                manager.setExpanded(false)
+            }
+        }
     }
 
     private var compactContent: some View {
