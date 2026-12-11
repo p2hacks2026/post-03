@@ -77,7 +77,7 @@ struct WatchRootView: View {
     }
 
     private var workControls: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Button("休憩", action: pauseWork)
                 .buttonStyle(.borderedProminent)
                 .tint(WatchPalette.main)
@@ -85,45 +85,55 @@ struct WatchRootView: View {
                 .buttonStyle(.bordered)
         }
         .font(.headline)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 20)
     }
 
     private func workTimePage(startedAt: Date, completedTime: TimeInterval) -> some View {
-        VStack(spacing: 5) {
-            header
-
-            Text("いい調子です")
-                .font(.headline.bold())
-
+        statusPage(title: "いい調子です") {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let elapsed = completedTime + max(0, timeline.date.timeIntervalSince(startedAt))
                 Text("作業時間 ・ \(Duration.seconds(Int(elapsed)), format: .time(pattern: .hourMinuteSecond))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-
-            WatchMeerkatView(color: meerkatColor, pose: .face)
-                .frame(width: 142, height: 88)
-                .accessibilityHidden(true)
         }
-        .padding(.horizontal, 8)
     }
 
     private var fatiguePage: some View {
-        VStack(spacing: 6) {
-            Text("疲労度")
-                .font(.headline.bold())
-
-            WatchMeerkatView(color: meerkatColor, pose: .face)
-                .frame(width: 142, height: 88)
-                .accessibilityHidden(true)
-
-            Text("未計測")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        statusPage(title: "いい調子です") {
+                    Text("疲労度 ・ 未計測")
         }
-        .padding(.horizontal, 8)
+    }
+
+    private func statusPage<Status: View>(title: String, @ViewBuilder status: () -> Status) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                WatchMeerkatView(color: meerkatColor, pose: .face)
+                    .frame(width: 50, height: 36)
+                    .frame(width: 52, height: 52)
+                    .background(WatchPalette.surface, in: Circle())
+                    .accessibilityHidden(true)
+
+                Text(title)
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                status()
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Button("休憩をはじめる", action: pauseWork)
+                    .font(.headline)
+                    .buttonStyle(.borderedProminent)
+                    .tint(WatchPalette.main)
+                    .padding(.top, 4)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxHeight: .infinity)
+
+            header
+                .padding(.vertical, 6)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 5)
     }
 
     private var breakContent: some View {
@@ -153,9 +163,9 @@ struct WatchRootView: View {
     }
 
     private func restingContent(completedTime: TimeInterval) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 3) {
             WatchMeerkatView(color: meerkatColor, pose: .resting)
-                .frame(width: 48, height: 48)
+                .frame(width: 42, height: 42)
 
             Text("ひと休み中")
                 .font(.headline)
@@ -165,7 +175,7 @@ struct WatchRootView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Button("計測に戻る") { startWork(completedTime: completedTime) }
                     .buttonStyle(.bordered)
                 Button("停止", action: stopWork)
@@ -174,6 +184,8 @@ struct WatchRootView: View {
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 12)
         }
+        .padding(.bottom, 16)
+        .offset(y: -12)
     }
 
     private func startWork(completedTime: TimeInterval) {
