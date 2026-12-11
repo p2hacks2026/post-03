@@ -9,11 +9,26 @@ private enum DemoFatigue: String {
 }
 
 private enum DemoNotificationMode: String, CaseIterable, Identifiable {
-    case focus = "集中優先"
-    case balanced = "バランス"
-    case health = "健康優先"
+    case gentle
+    case balanced
+    case clear
 
     var id: Self { self }
+    var title: String {
+        switch self {
+        case .gentle: "やさしく"
+        case .balanced: "バランス"
+        case .clear: "しっかり"
+        }
+    }
+
+    var storageCode: String {
+        switch self {
+        case .gentle: "focus"
+        case .balanced: "balanced"
+        case .clear: "health"
+        }
+    }
 }
 
 private enum DemoPrompt: String, Identifiable, Equatable {
@@ -34,6 +49,7 @@ struct NotificationDemoView: View {
     let sessionID: UUID?
     let continuousWorkSeconds: Int
     let secondsSinceLastBreak: Int
+    let lastBreakDuration: TimeInterval?
     let onTakeBreak: () -> Void
 
     private struct FatigueSample: Equatable {
@@ -42,7 +58,7 @@ struct NotificationDemoView: View {
     }
 
     @AppStorage("notificationPersonalizationEnabled") private var personalizationEnabled = true
-    @State private var mode: DemoNotificationMode = .balanced
+    @AppStorage("notificationPersonality") private var savedNotificationPersonality = "balanced"
     @State private var manualPrompt: DemoPrompt?
     @State private var pendingPrompt: DemoPrompt?
     @State private var snoozeUntil: Date?
@@ -55,25 +71,29 @@ struct NotificationDemoView: View {
     @State private var recordingError: String?
 
     private let snoozesBeforeUrgentLevel = 3
+    private var mode: DemoNotificationMode {
+        DemoNotificationMode(rawValue: savedNotificationPersonality) ?? .balanced
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let now = timeline.date
             let snoozing = snoozeUntil.map { $0 > now } ?? false
+            let coolingDown = isCoolingDown(at: now)
             let automaticPrompt = canEvaluateAutomaticNotifications ? self.automaticPrompt : nil
-            let prompt = snoozing || isSuppressingTimedOutPrompt
+            let prompt = snoozing || coolingDown || isSuppressingTimedOutPrompt
                 ? nil
                 : (pendingPrompt ?? manualPrompt ?? automaticPrompt)
-            let resultLabel = snoozing ? "スヌーズ中" : (prompt == .subtle ? "控えめ通知" : (prompt == .strong ? "強め通知" : "通知なし"))
+            let resultLabel = snoozing ? "スヌーズ中" : (coolingDown ? "クールダウン中" : (prompt == .subtle ? "控えめ通知" : (prompt == .strong ? "強め通知" : "通知なし")))
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("通知デモ")
                     .font(.headline)
 
                 HStack(spacing: 8) {
-                    Picker("通知モード", selection: $mode) {
+                    Picker("通知モード", selection: $savedNotificationPersonality) {
                         ForEach(DemoNotificationMode.allCases) { option in
-                            Text(option.rawValue).tag(option)
+                            Text(option.title).tag(option.rawValue)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -143,7 +163,7 @@ struct NotificationDemoView: View {
             .clipShape(.rect(cornerRadius: 10))
             .onChange(of: automaticPrompt) { _, newPrompt in
                 isSuppressingTimedOutPrompt = false
-                guard !snoozing, manualPrompt == nil, let newPrompt else { return }
+                guard !snoozing, !coolingDown, manualPrompt == nil, let newPrompt else { return }
                 if pendingPrompt == nil || (pendingPrompt == .subtle && newPrompt == .strong) {
                     pendingPrompt = newPrompt
                 }
@@ -164,7 +184,7 @@ struct NotificationDemoView: View {
                 }
             }
             .onChange(of: snoozing) { wasSnoozing, isSnoozing in
-                guard wasSnoozing, !isSnoozing, manualPrompt == nil else { return }
+                guard wasSnoozing, !isSnoozing, !coolingDown, manualPrompt == nil else { return }
                 pendingPrompt = automaticPrompt
             }
             .onChange(of: canStartBreak) { _, canStart in
@@ -193,17 +213,50 @@ struct NotificationDemoView: View {
         switch (isIdle, fatigue, mode) {
         case (_, .low, _):
             return nil
-        case (false, .medium, .health), (false, .high, .balanced), (false, .high, .health):
+        case (false, .medium, .clear), (false, .high, .balanced), (false, .high, .clear):
             return .subtle
         case (false, _, _):
             return nil
-        case (true, .medium, .focus):
+        case (true, .medium, .gentle):
             return nil
         case (true, .medium, .balanced):
             return .subtle
-        case (true, .medium, .health), (true, .high, _):
+        case (true, .medium, .clear), (true, .high, _):
             return .strong
         }
+    }
+
+    private func isCoolingDown(at now: Date) -> Bool {
+        guard let duration = lastBreakDuration, duration >= 20 else { return false }
+        let elapsed = TimeInterval(max(0, secondsSinceLastBreak))
+        if duration < 10 * 60 {
+            return elapsed < 20 * 60
+        }
+        guard elapsed < 60 * 60 else { return false }
+        if elapsed < 20 * 60 { return true }
+        guard mode == .clear, elapsed >= 30 * 60 else { return true }
+        return !didFatigueRiseBy20DuringExceptionWindow(at: now)
+    }
+
+    private func didFatigueRiseBy20DuringExceptionWindow(at now: Date) -> Bool {
+        guard let resumeAt = latestBreakResumeTime(at: now) else { return false }
+        let windowStart = resumeAt.addingTimeInterval(20 * 60)
+        let windowEnd = resumeAt.addingTimeInterval(30 * 60)
+        guard now >= windowEnd,
+              let baseline = nearestFatigueSample(to: windowStart),
+              let endpoint = nearestFatigueSample(to: windowEnd) else { return false }
+        return endpoint.score - baseline.score >= 20
+    }
+
+    private func nearestFatigueSample(to target: Date) -> FatigueSample? {
+        fatigueSamples
+            .filter { abs($0.at.timeIntervalSince(target)) <= 5 }
+            .min { abs($0.at.timeIntervalSince(target)) < abs($1.at.timeIntervalSince(target)) }
+    }
+
+    private func latestBreakResumeTime(at now: Date) -> Date? {
+        guard lastBreakDuration != nil else { return nil }
+        return now.addingTimeInterval(-TimeInterval(max(0, secondsSinceLastBreak)))
     }
 
     private func synchronizeMeerkat(with prompt: DemoPrompt?) {
@@ -317,7 +370,7 @@ struct NotificationDemoView: View {
     private func appendFatigueSample(_ score: Double?) {
         guard let score, score.isFinite else { return }
         let now = Date.now
-        fatigueSamples = fatigueSamples.filter { now.timeIntervalSince($0.at) <= 120 }
+        fatigueSamples = fatigueSamples.filter { now.timeIntervalSince($0.at) <= 65 * 60 }
         fatigueSamples.append(FatigueSample(at: now, score: score))
     }
 
@@ -334,16 +387,6 @@ struct NotificationDemoView: View {
         guard ownsMeerkatOverlay else { return }
         meerkatOverlay.dismiss()
         ownsMeerkatOverlay = false
-    }
-}
-
-private extension DemoNotificationMode {
-    var storageCode: String {
-        switch self {
-        case .focus: "focus"
-        case .balanced: "balanced"
-        case .health: "health"
-        }
     }
 }
 

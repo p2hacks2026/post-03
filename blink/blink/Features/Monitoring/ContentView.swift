@@ -146,6 +146,7 @@ struct ContentView: View {
                 sessionID: measurement.currentSessionID,
                 continuousWorkSeconds: measurement.continuousWorkSecondsSinceLongBreak,
                 secondsSinceLastBreak: measurement.secondsSinceMicroBreak,
+                lastBreakDuration: measurement.lastBreakDuration,
                 onTakeBreak: measurement.takeBreak
             )
             Divider()

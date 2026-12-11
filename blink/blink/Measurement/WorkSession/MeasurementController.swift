@@ -22,6 +22,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var continuousWorkSecondsSinceLongBreak = 0
     @Published private(set) var secondsSinceMicroBreak = 0
     @Published private(set) var secondsSinceLastInput = 0
+    @Published private(set) var lastBreakDuration: TimeInterval?
     @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
@@ -125,6 +126,7 @@ final class MeasurementController: ObservableObject {
     }
 
     private func prepareForNewSession(at now: Date, timeZoneID: String) async {
+        lastBreakDuration = nil
         let timeZone = TimeZone(identifier: timeZoneID) ?? .current
         let todayKey = Self.dayKey(for: now, in: timeZone)
         dailyWorkDayKey = todayKey
@@ -234,6 +236,7 @@ final class MeasurementController: ObservableObject {
     private func completeBreak(at now: Date) {
         guard let start = breakStartedAt else { return }
         let duration = max(0, now.timeIntervalSince(start))
+        lastBreakDuration = duration
         session?.events.append(.init(occurredAt: now, kind: .breakEnded))
         if duration >= 20 {
             lastQualifyingBreakEndedAt = now
