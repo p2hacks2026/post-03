@@ -54,6 +54,7 @@ final class MeasurementController: ObservableObject {
     private let store = MeasurementStore()
 
     var hasSession: Bool { session != nil }
+    var currentSessionID: UUID? { session?.id }
     var isOnBreak: Bool { hasSession && workStartedAt == nil }
     var canEvaluateAutomaticNotifications: Bool {
         hasSession && workStartedAt != nil

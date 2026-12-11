@@ -10,6 +10,37 @@ enum RestAlertLevel: Int, CaseIterable, Identifiable, Codable, Sendable {
     var exitDuration: TimeInterval { 0.75 }
 }
 
+nonisolated enum SnoozeReason: String, CaseIterable, Identifiable, Codable, Hashable, Sendable {
+    case busy = "busy"
+    case almostFinished = "almost_finished"
+    case notReadyForBreak = "not_ready_for_break"
+    case noReason = "no_reason"
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .busy: "今は手が離せない"
+        case .almostFinished: "もう少しで作業が終わる"
+        case .notReadyForBreak: "今は休憩したくない"
+        case .noReason: "理由なし"
+        }
+    }
+}
+
+enum BreakNotificationResponse: Codable, Equatable, Sendable {
+    case breakStarted
+    case snoozed(SnoozeReason)
+    case noResponse
+
+    var label: String {
+        switch self {
+        case .breakStarted: "休憩を開始"
+        case .snoozed(let reason): "スヌーズ（\(reason.title)）"
+        case .noResponse: "無反応（1分間操作なし）"
+        }
+    }
+}
+
 @available(*, deprecated, renamed: "RestAlertLevel")
 typealias ReminderLevel = RestAlertLevel
 

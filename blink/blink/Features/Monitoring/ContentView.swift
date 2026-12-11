@@ -142,6 +142,10 @@ struct ContentView: View {
                 canStartBreak: measurement.hasSession && !measurement.isOnBreak && !measurement.isChanging,
                 canEvaluateAutomaticNotifications: measurement.canEvaluateAutomaticNotifications,
                 fatigueLevel: measurement.fatigueLevel,
+                fatigueScore: measurement.fatigueScore,
+                sessionID: measurement.currentSessionID,
+                continuousWorkSeconds: measurement.continuousWorkSecondsSinceLongBreak,
+                secondsSinceLastBreak: measurement.secondsSinceMicroBreak,
                 onTakeBreak: measurement.takeBreak
             )
             Divider()
