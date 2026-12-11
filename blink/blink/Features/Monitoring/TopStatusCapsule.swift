@@ -128,10 +128,14 @@ private struct TopStatusCapsuleView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
-    @State private var hoverCollapseTask: Task<Void, Never>?
-    @State private var dashboardCollapseTask: Task<Void, Never>?
-    @State private var suggestionCollapseTask: Task<Void, Never>?
+    @State private var hoverExpandTask: Task<Void, Never>?
+    @State private var collapseTask: Task<Void, Never>?
     @State private var breakSuggestion: BreakSuggestion?
+
+    // 誤作動防止のホバー待機時間（0.8〜1.0秒の間で調整可能）と自動クローズ時間
+    private let hoverExpandDelay: Duration = .milliseconds(800)
+    private let autoCollapseDelay: Duration = .seconds(1)
+    private let suggestionCollapseDelay: Duration = .seconds(5) // 休憩提案が表示されたあと
 
     var body: some View {
         VStack(spacing: 0) {
@@ -158,34 +162,58 @@ private struct TopStatusCapsuleView: View {
             if isOnBreak, breakSuggestion == nil {
                 showSuggestion(.shuffled())
             } else if !isOnBreak {
-                suggestionCollapseTask?.cancel()
                 breakSuggestion = nil
+                if manager.isExpanded && !isHovering {
+                    scheduleAutoCollapse()
+                }
             }
         }
         .onDisappear {
-            hoverCollapseTask?.cancel()
-            dashboardCollapseTask?.cancel()
-            suggestionCollapseTask?.cancel()
+            hoverExpandTask?.cancel()
+            collapseTask?.cancel()
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.isExpanded)
     }
 
     private func handleHover(_ hovering: Bool) {
         isHovering = hovering
-        hoverCollapseTask?.cancel()
+        hoverExpandTask?.cancel()
 
         if hovering {
-            dashboardCollapseTask?.cancel()
+            collapseTask?.cancel()
             guard !manager.isExpanded else { return }
-            manager.showDashboard()
-        } else {
-            guard breakSuggestion == nil else { return }
-            hoverCollapseTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(320))
-                guard !Task.isCancelled, !isHovering else { return }
-                manager.setExpanded(false)
+            hoverExpandTask = Task { @MainActor in
+                try? await Task.sleep(for: hoverExpandDelay)
+                guard !Task.isCancelled, isHovering, !manager.isExpanded else { return }
+                manager.showDashboard()
             }
+        } else {
+            guard manager.isExpanded else { return }
+            scheduleAutoCollapse()
         }
+    }
+
+    private func registerInteraction() {
+        collapseTask?.cancel()
+        if !isHovering && manager.isExpanded {
+            scheduleAutoCollapse()
+        }
+    }
+
+    private func scheduleAutoCollapse() {
+        let delay = breakSuggestion != nil ? suggestionCollapseDelay : autoCollapseDelay
+        collapseTask?.cancel()
+        collapseTask = Task { @MainActor in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, !isHovering else { return }
+            manager.setExpanded(false)
+        }
+    }
+
+    private func collapseImmediately() {
+        hoverExpandTask?.cancel()
+        collapseTask?.cancel()
+        manager.setExpanded(false)
     }
 
     private var compactContent: some View {
@@ -263,6 +291,7 @@ private struct TopStatusCapsuleView: View {
 #if DEBUG
                     Spacer()
                     Button {
+                        registerInteraction()
                         measurement.playRecoveryBenefitDemo()
                     } label: {
                         Label("デモ", systemImage: "play.fill")
@@ -281,7 +310,7 @@ private struct TopStatusCapsuleView: View {
 
                 Button {
                     manager.showDashboard()
-                    scheduleDashboardCollapse()
+                    registerInteraction()
                 } label: {
                     Label("戻る", systemImage: "chevron.left")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
@@ -366,9 +395,8 @@ private struct TopStatusCapsuleView: View {
 
     private var recoveryMetric: some View {
         Button {
-            dashboardCollapseTask?.cancel()
             manager.showRecoveryDetail()
-            scheduleDashboardCollapse()
+            registerInteraction()
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Label("休憩効果", systemImage: "chart.xyaxis.line")
@@ -438,6 +466,7 @@ private struct TopStatusCapsuleView: View {
                 Spacer()
 #if DEBUG
                 Button {
+                    registerInteraction()
                     measurement.playRecoveryBenefitDemo()
                 } label: {
                     Label("効果デモ", systemImage: "play.fill")
@@ -572,7 +601,11 @@ private struct TopStatusCapsuleView: View {
     ) -> some View {
         Button {
             action()
-            if collapses { manager.setExpanded(false) }
+            if collapses {
+                collapseImmediately()
+            } else {
+                registerInteraction()
+            }
         } label: {
             Label(title, systemImage: icon)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -599,24 +632,10 @@ private struct TopStatusCapsuleView: View {
     }
 
     private func showSuggestion(_ suggestion: BreakSuggestion) {
-        dashboardCollapseTask?.cancel()
-        suggestionCollapseTask?.cancel()
+        hoverExpandTask?.cancel()
         breakSuggestion = suggestion
         manager.setExpanded(true)
-        suggestionCollapseTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled else { return }
-            manager.setExpanded(false)
-        }
-    }
-
-    private func scheduleDashboardCollapse() {
-        dashboardCollapseTask?.cancel()
-        dashboardCollapseTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled, breakSuggestion == nil, !isHovering else { return }
-            manager.setExpanded(false)
-        }
+        registerInteraction()
     }
 
     private var compactTitle: String {
