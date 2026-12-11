@@ -132,6 +132,8 @@ final class TopStatusCapsuleManager: ObservableObject {
 }
 
 private final class TopStatusCapsulePanel: NSPanel {
+    private var resizeTask: Task<Void, Never>?
+
     init(size: CGSize) {
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
@@ -160,8 +162,37 @@ private final class TopStatusCapsulePanel: NSPanel {
 
     func resize(to size: CGSize, animated: Bool) {
         guard let screen = targetScreen else { return }
-        let target = NSRect(origin: origin(for: size, on: screen), size: size)
-        setFrame(target, display: true, animate: animated)
+        resizeTask?.cancel()
+
+        guard animated else {
+            let target = NSRect(origin: origin(for: size, on: screen), size: size)
+            setFrame(target, display: true, animate: false)
+            return
+        }
+
+        // NSWindow標準のフレームアニメーションは、原点とサイズの補間中に
+        // 画面上端との間へ一瞬サブピクセルの隙間を作ることがある。
+        // 毎フレーム上端を再計算し、ノッチとの接続を保ったまま滑らかに変形する。
+        let startSize = frame.size
+        resizeTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let frameCount = 18
+            for step in 1...frameCount {
+                guard !Task.isCancelled else { return }
+                let linear = CGFloat(step) / CGFloat(frameCount)
+                let progress = linear * linear * (3 - 2 * linear)
+                let currentSize = CGSize(
+                    width: startSize.width + (size.width - startSize.width) * progress,
+                    height: startSize.height + (size.height - startSize.height) * progress
+                )
+                let currentFrame = NSRect(
+                    origin: self.origin(for: currentSize, on: screen),
+                    size: currentSize
+                )
+                self.setFrame(currentFrame, display: true, animate: false)
+                try? await Task.sleep(for: .milliseconds(15))
+            }
+        }
     }
 
     private var targetScreen: NSScreen? {
