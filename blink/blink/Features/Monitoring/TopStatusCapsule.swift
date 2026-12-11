@@ -171,9 +171,11 @@ private final class TopStatusCapsulePanel: NSPanel {
     private func origin(for size: CGSize, on screen: NSScreen) -> NSPoint {
         // 画面上端に密着させ、MacBookのカメラ／ノッチから
         // そのまま下へ伸びる一続きの黒い領域として見せる。
+        // AppKitのフレーム補間中にサブピクセルの隙間が見えないよう、
+        // 上端を1ptだけ画面外へ重ねる。
         NSPoint(
             x: screen.frame.midX - size.width / 2,
-            y: screen.frame.maxY - size.height
+            y: screen.frame.maxY - size.height + 1
         )
     }
 }
@@ -630,13 +632,15 @@ private struct TopStatusCapsuleView: View {
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                .background(
+                    prominent ? Color.white : Color.white.opacity(0.10),
+                    in: Capsule()
+                )
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .foregroundStyle(prominent ? .black : .white.opacity(0.82))
-        .background(
-            prominent ? Color.white : Color.white.opacity(0.10),
-            in: Capsule()
-        )
+        .contentShape(Capsule())
         .disabled(measurement.isChanging)
     }
 
