@@ -35,3 +35,62 @@ actor MeasurementStore {
         return try JSONDecoder().decode(MeasurementSession.self, from: Data(contentsOf: latest))
     }
 }
+
+actor NotificationEventStore {
+    static let shared = NotificationEventStore()
+
+    private let fileURL = URL.applicationSupportDirectory
+        .appending(path: "Me-yasume/Notifications/notification-events.json")
+
+    func append(_ newRecord: NotificationEventRecord) throws {
+        var records = try loadRecords()
+        var record = newRecord
+        if let previous = records.max(by: { $0.shownAt < $1.shownAt }) {
+            record.context.secondsSinceLastNotification = max(0, Int(record.shownAt.timeIntervalSince(previous.shownAt)))
+        }
+        if let lastSnoozeAt = records.compactMap({ event -> Date? in
+            guard event.outcome?.kind == .snoozed else { return nil }
+            return event.outcome?.occurredAt
+        }).max() {
+            record.context.secondsSinceLastSnooze = max(0, Int(record.shownAt.timeIntervalSince(lastSnoozeAt)))
+        }
+        records.append(record)
+        try save(records)
+    }
+
+    func recordOutcome(_ outcome: NotificationEventOutcome, for id: UUID) throws {
+        var records = try loadRecords()
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        records[index].outcome = outcome
+        try save(records)
+    }
+
+    func recordFeedback(_ feedback: NotificationTimingFeedback, for id: UUID) throws {
+        var records = try loadRecords()
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        records[index].feedback = feedback
+        try save(records)
+    }
+
+    private func loadRecords() throws -> [NotificationEventRecord] {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([NotificationEventRecord].self, from: Data(contentsOf: fileURL))
+    }
+
+    private func save(_ records: [NotificationEventRecord]) throws {
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(records).write(to: fileURL, options: .atomic)
+    }
+}

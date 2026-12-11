@@ -349,6 +349,7 @@ struct MacOnboardingFlowView: View {
             startDate: animationStart,
             persistsUntilDismissed: true,
             startsCrouched: startsCrouched,
+            exitStartedAt: nil,
             onTap: {}
         )
         .scaleEffect(0.55, anchor: .center)

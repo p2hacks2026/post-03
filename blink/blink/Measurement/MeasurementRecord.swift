@@ -63,3 +63,49 @@ nonisolated enum MeasurementEventKind: String, Codable, Sendable {
     /// 距離計測側で、顔が基準の位置に戻ったと判定した。
     case proximityEnded
 }
+
+nonisolated struct NotificationEventRecord: Codable, Identifiable, Sendable {
+    let id: UUID
+    let sessionID: UUID?
+    let shownAt: Date
+    let timeZoneIdentifier: String
+    let mode: String
+    let notificationType: String
+    var context: NotificationEventContext
+    var outcome: NotificationEventOutcome?
+    var feedback: NotificationTimingFeedback?
+}
+
+nonisolated struct NotificationEventContext: Codable, Sendable {
+    var fatigueScore: Double?
+    var fatigueDelta60s: Double?
+    var continuousWorkSeconds: Int
+    var secondsSinceLastInput: Int
+    var secondsSinceLastNotification: Int?
+    var secondsSinceLastSnooze: Int?
+    var secondsSinceLastBreak: Int
+    var snoozesThisEpisode: Int
+}
+
+nonisolated struct NotificationEventOutcome: Codable, Sendable {
+    let kind: Kind
+    let occurredAt: Date
+    var snoozeReason: SnoozeReason?
+
+    enum Kind: String, Codable, Sendable {
+        case breakStarted = "break_started"
+        case snoozed
+        case noResponse = "no_response"
+    }
+}
+
+nonisolated struct NotificationTimingFeedback: Codable, Sendable {
+    let rating: Rating
+    let occurredAt: Date
+
+    enum Rating: String, Codable, Sendable {
+        case justRight = "just_right"
+        case tooEarly = "too_early"
+        case tooLate = "too_late"
+    }
+}
