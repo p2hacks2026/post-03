@@ -12,6 +12,8 @@ enum NotificationPersonality: String, CaseIterable, Identifiable {
     case balanced
     case clear
 
+    static let storageKey = "notificationPersonality"
+
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -44,7 +46,7 @@ struct OnboardingFlowView: View {
     let onComplete: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("notificationPersonality") private var savedPersonality = NotificationPersonality.balanced.rawValue
+    @AppStorage(NotificationPersonality.storageKey) private var savedPersonality = NotificationPersonality.balanced.rawValue
     @AppStorage("appleAccountUserIdentifier") private var appleAccountUserIdentifier = ""
 
     @State private var step = Step.splash
@@ -250,11 +252,11 @@ struct OnboardingFlowView: View {
             LivingMeerkatView(pose: .sign)
         } customAction: {
             SignInWithAppleButton(.continue) { request in
-                let nonce = Self.randomNonceString()
+                let nonce = AppleAccountSignIn.randomNonceString()
                 appleSignInNonce = nonce
                 signInError = nil
                 request.requestedScopes = [.fullName, .email]
-                request.nonce = Self.sha256(nonce)
+                request.nonce = AppleAccountSignIn.sha256(nonce)
             } onCompletion: { result in
                 Task { @MainActor in
                     await completeAppleSignIn(result)
@@ -347,25 +349,7 @@ struct OnboardingFlowView: View {
         }
 
         do {
-            guard FirebaseApp.app() != nil else {
-                throw AppleSignInError.firebaseNotConfigured
-            }
-            guard case .success(let authorization) = result,
-                  let appleCredential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                  let nonce = appleSignInNonce,
-                  let tokenData = appleCredential.identityToken,
-                  let idToken = String(data: tokenData, encoding: .utf8) else {
-                if case .failure(let error) = result { throw error }
-                throw AppleSignInError.invalidCredential
-            }
-
-            let firebaseCredential = OAuthProvider.appleCredential(
-                withIDToken: idToken,
-                rawNonce: nonce,
-                fullName: appleCredential.fullName
-            )
-            _ = try await Auth.auth().signIn(with: firebaseCredential)
-            appleAccountUserIdentifier = appleCredential.user
+            appleAccountUserIdentifier = try await AppleAccountSignIn.signIn(result, nonce: appleSignInNonce)
             transition(to: .ready)
         } catch {
             if let authorizationError = error as? ASAuthorizationError,
@@ -376,12 +360,38 @@ struct OnboardingFlowView: View {
         }
     }
 
-    private static func sha256(_ input: String) -> String {
+}
+
+enum AppleAccountSignIn {
+    @MainActor
+    static func signIn(_ result: Result<ASAuthorization, Error>, nonce: String?) async throws -> String {
+        guard FirebaseApp.app() != nil else {
+            throw AppleSignInError.firebaseNotConfigured
+        }
+        guard case .success(let authorization) = result,
+              let appleCredential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let nonce,
+              let tokenData = appleCredential.identityToken,
+              let idToken = String(data: tokenData, encoding: .utf8) else {
+            if case .failure(let error) = result { throw error }
+            throw AppleSignInError.invalidCredential
+        }
+
+        let firebaseCredential = OAuthProvider.appleCredential(
+            withIDToken: idToken,
+            rawNonce: nonce,
+            fullName: appleCredential.fullName
+        )
+        _ = try await Auth.auth().signIn(with: firebaseCredential)
+        return appleCredential.user
+    }
+
+    static func sha256(_ input: String) -> String {
         let digest = SHA256.hash(data: Data(input.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func randomNonceString(length: Int = 32) -> String {
+    static func randomNonceString(length: Int = 32) -> String {
         precondition(length > 0)
         let characters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
         var result = ""

@@ -50,6 +50,7 @@ final class MeasurementController: ObservableObject {
     private var checkpoint: Task<Void, Never>?
     private var fatigueEvaluationTask: Task<Void, Never>?
     private let eyeStrainEvaluator = EyeStrainEvaluator(isDemoMode: false)
+    private var recoveryTracker = EyeStrainRecoveryTracker(isDemoMode: false)
     private let store = MeasurementStore()
 
     var hasSession: Bool { session != nil }
@@ -259,6 +260,7 @@ final class MeasurementController: ObservableObject {
             totalWorkMinutes: Double(todayCumulativeWorkSeconds) / 60
         )
         fatigueScore = eyeStrainEvaluator.evaluate(input: input)
+        let result = recoveryTracker.update(input: input)
         saveTimeSnapshot()
     }
 
