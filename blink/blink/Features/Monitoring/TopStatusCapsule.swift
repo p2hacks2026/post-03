@@ -5,9 +5,11 @@ import SwiftUI
 @MainActor
 final class TopStatusCapsuleManager: ObservableObject {
     @Published private(set) var isExpanded = false
+    @Published private(set) var isShowingRecoveryDetail = false
 
-    private let compactSize = CGSize(width: 280, height: 32)
-    private let expandedSize = CGSize(width: 680, height: 140)
+    private let compactSize = CGSize(width: 260, height: 32)
+    private let dashboardSize = CGSize(width: 400, height: 220)
+    private let recoveryDetailSize = CGSize(width: 680, height: 140)
     private var panel: TopStatusCapsulePanel?
 
     func present(
@@ -27,10 +29,30 @@ final class TopStatusCapsuleManager: ObservableObject {
     }
 
     func setExpanded(_ expanded: Bool) {
-        guard isExpanded != expanded else { return }
+        if expanded, isExpanded, !isShowingRecoveryDetail { return }
+        if !expanded, !isExpanded { return }
         isExpanded = expanded
+        isShowingRecoveryDetail = false
         panel?.resize(
-            to: expanded ? expandedSize : compactSize,
+            to: expanded ? dashboardSize : compactSize,
+            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+    }
+
+    func showRecoveryDetail() {
+        isExpanded = true
+        isShowingRecoveryDetail = true
+        panel?.resize(
+            to: recoveryDetailSize,
+            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+    }
+
+    func showDashboard() {
+        isExpanded = true
+        isShowingRecoveryDetail = false
+        panel?.resize(
+            to: dashboardSize,
             animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         )
     }
@@ -143,24 +165,26 @@ private struct TopStatusCapsuleView: View {
                 .frame(width: 7, height: 7)
                 .shadow(color: statusColor.opacity(0.65), radius: 4)
 
-            Text(compactRecoveryText)
+            Text(scoreText)
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(recoveryColor)
+                .foregroundStyle(.white.opacity(0.72))
                 .monospacedDigit()
 
         }
         .padding(.horizontal, 9)
         .foregroundStyle(.white)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Bl!nk、\(compactTitle)、\(compactRecoveryText)")
+        .accessibilityLabel("Bl!nk、\(compactTitle)、\(scoreText)")
     }
 
     private var expandedContent: some View {
         Group {
             if measurement.isOnBreak, let breakSuggestion {
                 suggestionContent(breakSuggestion)
-            } else {
+            } else if manager.isShowingRecoveryDetail {
                 dashboardContent
+            } else {
+                overviewContent
             }
         }
     }
@@ -236,9 +260,9 @@ private struct TopStatusCapsuleView: View {
                     }
 
                     Button {
-                        manager.setExpanded(false)
+                        manager.showDashboard()
                     } label: {
-                        Image(systemName: "xmark")
+                        Image(systemName: "chevron.left")
                             .font(.system(size: 9, weight: .bold))
                             .frame(width: 25, height: 25)
                             .background(.white.opacity(0.09), in: Circle())
@@ -251,6 +275,104 @@ private struct TopStatusCapsuleView: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
+    }
+
+    private var overviewContent: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                MeerkatFaceView(color: meerkatColor.selection)
+                    .frame(width: 48, height: 36)
+                    .padding(3)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Bl!nk")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.58))
+                    Text(expandedTitle)
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(scoreText)
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .monospacedDigit()
+                    Text("疲労度")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+
+                Button {
+                    manager.setExpanded(false)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .frame(width: 24, height: 24)
+                        .background(.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.62))
+            }
+
+            HStack(spacing: 7) {
+                metric(title: "作業時間", value: elapsedText, icon: "clock")
+                metric(title: "瞬き", value: "\(measurement.blinkCount)回", icon: "eye")
+                metric(title: "状態", value: fatigueLevelText, icon: "waveform.path.ecg")
+                recoveryMetric
+            }
+
+            HStack(spacing: 8) {
+                if !measurement.hasSession {
+                    capsuleButton("計測を始める", icon: "play.fill", prominent: true) {
+                        measurement.start()
+                    }
+                } else if measurement.isOnBreak {
+                    capsuleButton("計測を再開", icon: "play.fill", prominent: true) {
+                        measurement.resume()
+                    }
+                } else {
+                    capsuleButton("休憩を始める", icon: "cup.and.saucer.fill", prominent: true, collapses: false) {
+                        meerkatOverlay.dismiss()
+                        measurement.takeBreak()
+                        showSuggestion(.shuffled())
+                    }
+                }
+
+                if measurement.hasSession {
+                    capsuleButton("停止", icon: "stop.fill", prominent: false) {
+                        measurement.stop()
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 1)
+    }
+
+    private var recoveryMetric: some View {
+        Button {
+            manager.showRecoveryDetail()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Label("休憩効果", systemImage: "chart.xyaxis.line")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.48))
+                Text(recoveryPercentageText)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(recoveryColor)
+                    .lineLimit(1)
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(9)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("休憩効果 \(recoveryPercentageText)、詳細を表示")
     }
 
     private var recoveryComparison: some View {
@@ -501,9 +623,9 @@ private struct TopStatusCapsuleView: View {
         return "計測を始めよう"
     }
 
-    private var compactRecoveryText: String {
-        guard let summary = measurement.recoverySummary else { return "休憩効果 --%" }
-        return "休憩効果 \(Int(summary.reductionPercentage.rounded()))%軽減"
+    private var recoveryPercentageText: String {
+        guard let summary = measurement.recoverySummary else { return "--%軽減" }
+        return "\(Int(summary.reductionPercentage.rounded()))%軽減"
     }
 
     private var expandedTitle: String {
