@@ -242,34 +242,17 @@ private struct TopStatusCapsuleView: View {
                 comparisonRow("休憩なし", value: latest?.noBreakScore)
                 comparisonRow("実際", value: latest?.actualScore, accent: true)
 
-                HStack(spacing: 6) {
-                    if measurement.hasSession, !measurement.isOnBreak {
-                        compactAction("休憩", icon: "cup.and.saucer.fill") {
-                            meerkatOverlay.dismiss()
-                            measurement.takeBreak()
-                            showSuggestion(.shuffled())
-                        }
-                    } else if measurement.isOnBreak {
-                        compactAction("再開", icon: "play.fill") {
-                            measurement.resume()
-                        }
-                    } else {
-                        compactAction("計測", icon: "play.fill") {
-                            measurement.start()
-                        }
-                    }
-
-                    Button {
-                        manager.showDashboard()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 9, weight: .bold))
-                            .frame(width: 25, height: 25)
-                            .background(.white.opacity(0.09), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white.opacity(0.65))
+                Button {
+                    manager.showDashboard()
+                } label: {
+                    Label("戻る", systemImage: "chevron.left")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .frame(height: 25)
+                        .frame(maxWidth: .infinity)
+                        .background(.white.opacity(0.09), in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.72))
             }
             .frame(width: 130)
         }
@@ -483,19 +466,6 @@ private struct TopStatusCapsuleView: View {
                 .foregroundStyle(accent ? recoveryColor : .white.opacity(0.72))
                 .monospacedDigit()
         }
-    }
-
-    private func compactAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 8)
-                .frame(height: 25)
-                .background(Color.white, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.black)
-        .disabled(measurement.isChanging)
     }
 
     private var recoveryColor: Color {
