@@ -42,8 +42,8 @@ final class SessionHistory: ObservableObject {
         init(latest: Session, previous: Session) {
             blinkRate = Change(latest: latest.blinksPerMinute, previous: previous.blinksPerMinute,
                                unit: "回/分", digits: 1)
-            proximity = Change(latest: latest.averageProximityRatio, previous: previous.averageProximityRatio,
-                               unit: "倍", digits: 2)
+            proximity = Change(latest: latest.averageDistanceCm, previous: previous.averageDistanceCm,
+                               unit: "cm", digits: 0)
             continuousWork = Change(latest: latest.longestWorkMinutes, previous: previous.longestWorkMinutes,
                                     unit: "分", digits: 1)
         }
@@ -91,8 +91,8 @@ final class SessionHistory: ObservableObject {
         let blinkCount: Int
         /// 休憩を除いた作業時間の合計（秒）。
         let workSeconds: Int
-        /// 基準姿勢の顔の幅に対する平均倍率。距離のcm値は保持していない。
-        let averageProximityRatio: Double?
+        /// 顔と画面の平均距離（cm）。古い概要には記録されていない。
+        let averageDistanceCm: Double?
         let longestWorkSeconds: Int?
 
         /// 瞬きの総数を作業時間で割った回/分。作業時間が0秒ならnil。
@@ -114,8 +114,8 @@ final class SessionHistory: ObservableObject {
             self.endedAt = endedAt.dateValue()
             self.blinkCount = blinkCount
             self.workSeconds = workSeconds
-            let ratio = (data["proximity"] as? [String: Any])?["averageRatio"] as? Double
-            averageProximityRatio = ratio.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            let distance = (data["proximity"] as? [String: Any])?["averageDistanceCm"] as? Double
+            averageDistanceCm = distance.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             longestWorkSeconds = data["longestContinuousWorkSeconds"] as? Int
         }
     }

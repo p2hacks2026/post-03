@@ -614,6 +614,9 @@ final class MeasurementController: ObservableObject {
         var proximitySampleCount = 0
         var averageProximityRatio = 0.0
         var maxProximityRatio = 0.0
+        var proximityDistanceSampleCount = 0
+        var averageProximityDistanceCm = 0.0
+        var maxProximityDistanceCm = 0.0
         for event in record.events {
             switch event.kind {
             case .proximitySample:
@@ -621,6 +624,12 @@ final class MeasurementController: ObservableObject {
                     proximitySampleCount += 1
                     averageProximityRatio += (ratio - averageProximityRatio) / Double(proximitySampleCount)
                     maxProximityRatio = max(maxProximityRatio, ratio)
+                }
+                if let distanceCm = event.proximityDistanceCm, distanceCm.isFinite, distanceCm > 0 {
+                    proximityDistanceSampleCount += 1
+                    averageProximityDistanceCm += (distanceCm - averageProximityDistanceCm)
+                        / Double(proximityDistanceSampleCount)
+                    maxProximityDistanceCm = max(maxProximityDistanceCm, distanceCm)
                 }
             case .breakStarted:
                 if let start = workStart {
@@ -673,12 +682,19 @@ final class MeasurementController: ObservableObject {
                 "measuredSeconds": bucket.measuredSeconds,
             ] as [String: Any]
         }
-        if proximitySampleCount > 0 {
-            summary["proximity"] = [
-                "sampleCount": proximitySampleCount,
-                "averageRatio": averageProximityRatio,
-                "maxRatio": maxProximityRatio,
-            ]
+        if proximitySampleCount > 0 || proximityDistanceSampleCount > 0 {
+            var proximitySummary: [String: Any] = [:]
+            if proximitySampleCount > 0 {
+                proximitySummary["sampleCount"] = proximitySampleCount
+                proximitySummary["averageRatio"] = averageProximityRatio
+                proximitySummary["maxRatio"] = maxProximityRatio
+            }
+            if proximityDistanceSampleCount > 0 {
+                proximitySummary["distanceSampleCount"] = proximityDistanceSampleCount
+                proximitySummary["averageDistanceCm"] = averageProximityDistanceCm
+                proximitySummary["maxDistanceCm"] = maxProximityDistanceCm
+            }
+            summary["proximity"] = proximitySummary
         }
 
         syncStatus = "Macに保存済み。Firestoreに送信中…"

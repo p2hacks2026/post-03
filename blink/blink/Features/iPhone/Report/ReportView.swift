@@ -83,10 +83,10 @@ struct ReportView: View {
                     ReportDetailView(metric: .proximity, today: today)
                 } label: {
                     metricCard(
-                        title: "顔の近さ",
-                        value: number(report?.metrics.proximityAverage, digits: 2),
-                        unit: "倍",
-                        diffText: comparison(report?.metrics.proximityAverage, report?.previousDayMetrics.proximityAverage, unit: "倍", digits: 2)
+                        title: "画面との距離",
+                        value: number(report?.metrics.proximityAverage),
+                        unit: "cm",
+                        diffText: comparison(report?.metrics.proximityAverage, report?.previousDayMetrics.proximityAverage, unit: "cm")
                     ) {
                         MiniLineChart(values: report?.metrics.recentProximity ?? [])
                     }
