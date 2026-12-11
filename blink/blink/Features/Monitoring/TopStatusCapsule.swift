@@ -5,9 +5,13 @@ import SwiftUI
 @MainActor
 final class TopStatusCapsuleManager: ObservableObject {
     @Published private(set) var isExpanded = false
+    @Published private(set) var isShowingRecoveryDetail = false
+    @Published private(set) var displayedSize = CGSize(width: 260, height: 32)
 
     private let compactSize = CGSize(width: 260, height: 32)
-    private let expandedSize = CGSize(width: 400, height: 220)
+    private let dashboardSize = CGSize(width: 400, height: 220)
+    private let recoveryDetailSize = CGSize(width: 680, height: 140)
+    private let panelSize = CGSize(width: 680, height: 220)
     private var panel: TopStatusCapsulePanel?
 
     func present(
@@ -16,23 +20,36 @@ final class TopStatusCapsuleManager: ObservableObject {
     ) {
         guard panel == nil else { return }
 
-        let panel = TopStatusCapsulePanel(size: compactSize)
-        panel.contentView = NSHostingView(rootView: TopStatusCapsuleView(
+        let panel = TopStatusCapsulePanel(size: panelSize)
+        let hostingView = TopStatusHostingView(rootView: TopStatusCapsuleView(
             manager: self,
             measurement: measurement,
             meerkatOverlay: meerkatOverlay
         ))
+        hostingView.interactiveSizeProvider = { [weak self] in
+            self?.displayedSize ?? .zero
+        }
+        panel.contentView = hostingView
         self.panel = panel
         panel.presentAtTopCenter()
     }
 
     func setExpanded(_ expanded: Bool) {
-        guard isExpanded != expanded else { return }
         isExpanded = expanded
-        panel?.resize(
-            to: expanded ? expandedSize : compactSize,
-            animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        )
+        isShowingRecoveryDetail = false
+        displayedSize = expanded ? dashboardSize : compactSize
+    }
+
+    func showRecoveryDetail() {
+        isExpanded = true
+        isShowingRecoveryDetail = true
+        displayedSize = recoveryDetailSize
+    }
+
+    func showDashboard() {
+        isExpanded = true
+        isShowingRecoveryDetail = false
+        displayedSize = dashboardSize
     }
 
     func toggle() {
@@ -67,12 +84,6 @@ private final class TopStatusCapsulePanel: NSPanel {
         orderFrontRegardless()
     }
 
-    func resize(to size: CGSize, animated: Bool) {
-        guard let screen = targetScreen else { return }
-        let target = NSRect(origin: origin(for: size, on: screen), size: size)
-        setFrame(target, display: true, animate: animated)
-    }
-
     private var targetScreen: NSScreen? {
         NSScreen.main ?? NSScreen.screens.first
     }
@@ -80,10 +91,32 @@ private final class TopStatusCapsulePanel: NSPanel {
     private func origin(for size: CGSize, on screen: NSScreen) -> NSPoint {
         // 画面上端に密着させ、MacBookのカメラ／ノッチから
         // そのまま下へ伸びる一続きの黒い領域として見せる。
+        // AppKitのフレーム補間中にサブピクセルの隙間が見えないよう、
+        // 上端を1ptだけ画面外へ重ねる。
         NSPoint(
             x: screen.frame.midX - size.width / 2,
-            y: screen.frame.maxY - size.height
+            y: screen.frame.maxY - size.height + 1
         )
+    }
+}
+
+/// ウィンドウ自体は最大サイズで固定し、黒い表示領域だけにマウス判定を限定する。
+/// 透明部分は背後のアプリへクリックを通す。
+private final class TopStatusHostingView<Content: View>: NSHostingView<Content> {
+    var interactiveSizeProvider: (() -> CGSize)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let size = interactiveSizeProvider?(), size.width > 0, size.height > 0 else {
+            return nil
+        }
+        let rect = NSRect(
+            x: (bounds.width - size.width) / 2,
+            y: isFlipped ? 0 : bounds.height - size.height,
+            width: size.width,
+            height: size.height
+        )
+        guard rect.contains(point) else { return nil }
+        return super.hitTest(point)
     }
 }
 
@@ -95,42 +128,32 @@ private struct TopStatusCapsuleView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
-    @State private var collapseTask: Task<Void, Never>?
+    @State private var hoverCollapseTask: Task<Void, Never>?
+    @State private var dashboardCollapseTask: Task<Void, Never>?
     @State private var suggestionCollapseTask: Task<Void, Never>?
     @State private var breakSuggestion: BreakSuggestion?
 
     var body: some View {
-        Group {
-            if manager.isExpanded {
-                expandedContent
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-            } else {
-                compactContent
-                    .transition(.opacity)
-            }
-        }
-        .padding(manager.isExpanded ? 14 : 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(capsuleBackground)
-        .contentShape(NotchPanelShape(radius: manager.isExpanded ? 20 : 16))
-        .onTapGesture {
-            guard !manager.isExpanded else { return }
-            manager.toggle()
-        }
-        .onHover { hovering in
-            isHovering = hovering
-            collapseTask?.cancel()
-            if hovering {
-                manager.setExpanded(true)
-            } else {
-                guard breakSuggestion == nil else { return }
-                collapseTask = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(650))
-                    guard !Task.isCancelled, !isHovering else { return }
-                    manager.setExpanded(false)
+        VStack(spacing: 0) {
+            Group {
+                if manager.isExpanded {
+                    expandedContent
+                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                } else {
+                    compactContent
+                        .transition(.opacity)
                 }
             }
+            .padding(manager.isExpanded ? 14 : 4)
+            .frame(width: manager.displayedSize.width, height: manager.displayedSize.height)
+            .background(capsuleBackground)
+            .contentShape(NotchPanelShape(radius: manager.isExpanded ? 20 : 16))
+            .onHover(perform: handleHover)
+
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.displayedSize)
         .onChange(of: measurement.isOnBreak) { _, isOnBreak in
             if isOnBreak, breakSuggestion == nil {
                 showSuggestion(.shuffled())
@@ -140,10 +163,29 @@ private struct TopStatusCapsuleView: View {
             }
         }
         .onDisappear {
-            collapseTask?.cancel()
+            hoverCollapseTask?.cancel()
+            dashboardCollapseTask?.cancel()
             suggestionCollapseTask?.cancel()
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.isExpanded)
+    }
+
+    private func handleHover(_ hovering: Bool) {
+        isHovering = hovering
+        hoverCollapseTask?.cancel()
+
+        if hovering {
+            dashboardCollapseTask?.cancel()
+            guard !manager.isExpanded else { return }
+            manager.showDashboard()
+        } else {
+            guard breakSuggestion == nil else { return }
+            hoverCollapseTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled, !isHovering else { return }
+                manager.setExpanded(false)
+            }
+        }
     }
 
     private var compactContent: some View {
@@ -176,13 +218,87 @@ private struct TopStatusCapsuleView: View {
         Group {
             if measurement.isOnBreak, let breakSuggestion {
                 suggestionContent(breakSuggestion)
-            } else {
+            } else if manager.isShowingRecoveryDetail {
                 dashboardContent
+            } else {
+                overviewContent
             }
         }
     }
 
     private var dashboardContent: some View {
+        let summary = measurement.recoverySummary
+        let points = Array((summary?.history ?? []).suffix(24))
+        let latest = points.last
+        let difference = latest.map { max(0, $0.noBreakScore - $0.actualScore) }
+
+        return HStack(spacing: 16) {
+            HStack(spacing: 10) {
+                MeerkatFaceView(color: meerkatColor.selection)
+                    .frame(width: 44, height: 33)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("休憩の効果")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.48))
+                    Text(summary.map { "\(Int($0.reductionPercentage.rounded()))%軽減" } ?? "計測中")
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundStyle(recoveryColor)
+                        .monospacedDigit()
+                    if let difference {
+                        Text(String(format: "疲労度 −%.0f", difference))
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.52))
+                    }
+                }
+            }
+            .frame(width: 150, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 6) {
+                RecoveryComparisonGraph(points: points, accentColor: recoveryColor)
+                    .frame(height: 58)
+                HStack(spacing: 12) {
+                    legend(color: .white.opacity(0.55), title: "休憩なし")
+                    legend(color: recoveryColor, title: "実際")
+#if DEBUG
+                    Spacer()
+                    Button {
+                        measurement.playRecoveryBenefitDemo()
+                    } label: {
+                        Label("デモ", systemImage: "play.fill")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(recoveryColor)
+#endif
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(alignment: .leading, spacing: 7) {
+                comparisonRow("休憩なし", value: latest?.noBreakScore)
+                comparisonRow("実際", value: latest?.actualScore, accent: true)
+
+                Button {
+                    manager.showDashboard()
+                    scheduleDashboardCollapse()
+                } label: {
+                    Label("戻る", systemImage: "chevron.left")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .frame(height: 25)
+                        .frame(maxWidth: .infinity)
+                        .background(.white.opacity(0.09), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.72))
+            }
+            .frame(width: 130)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+    }
+
+    private var overviewContent: some View {
         VStack(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 MeerkatFaceView(color: meerkatColor.selection)
@@ -210,12 +326,14 @@ private struct TopStatusCapsuleView: View {
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.5))
                 }
+
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 metric(title: "作業時間", value: elapsedText, icon: "clock")
                 metric(title: "瞬き", value: "\(measurement.blinkCount)回", icon: "eye")
                 metric(title: "状態", value: fatigueLevelText, icon: "waveform.path.ecg")
+                recoveryMetric
             }
 
             HStack(spacing: 8) {
@@ -246,6 +364,144 @@ private struct TopStatusCapsuleView: View {
         .padding(.vertical, 1)
     }
 
+    private var recoveryMetric: some View {
+        Button {
+            dashboardCollapseTask?.cancel()
+            manager.showRecoveryDetail()
+            scheduleDashboardCollapse()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Label("休憩効果", systemImage: "chart.xyaxis.line")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.48))
+                Text(recoveryPercentageText)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(recoveryColor)
+                    .lineLimit(1)
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(9)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("休憩効果 \(recoveryPercentageText)、詳細を表示")
+    }
+
+    private var recoveryComparison: some View {
+        let summary = measurement.recoverySummary
+        let points = Array((summary?.history ?? []).suffix(24))
+        let latest = points.last
+        let reduction = summary?.reductionPercentage
+        let scoreDifference = latest.map { max(0, $0.noBreakScore - $0.actualScore) }
+
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(reduction.map { "休憩で目の負担を \(Int($0.rounded()))%軽減" } ?? "休憩の効果を計測中")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                Spacer()
+
+                if let scoreDifference {
+                    Text(String(format: "−%.0f", scoreDifference))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(recoveryColor)
+                        .monospacedDigit()
+                }
+            }
+
+            HStack(spacing: 8) {
+                comparisonValue(
+                    title: "休憩なしなら",
+                    value: latest.map { String(format: "%.0f", $0.noBreakScore) } ?? "--",
+                    color: .white.opacity(0.62)
+                )
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.3))
+
+                comparisonValue(
+                    title: "実際の疲労度",
+                    value: latest.map { String(format: "%.0f", $0.actualScore) } ?? "--",
+                    color: recoveryColor
+                )
+            }
+
+            RecoveryComparisonGraph(points: points, accentColor: recoveryColor)
+                .frame(height: 42)
+
+            HStack(spacing: 10) {
+                legend(color: .white.opacity(0.55), title: "休憩なしの予測")
+                legend(color: recoveryColor, title: "実際の疲労度")
+                Spacer()
+#if DEBUG
+                Button {
+                    measurement.playRecoveryBenefitDemo()
+                } label: {
+                    Label("効果デモ", systemImage: "play.fill")
+                        .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(recoveryColor)
+#else
+                Text("青い差が休憩のメリット")
+                    .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(recoveryColor.opacity(0.82))
+#endif
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("休憩による負担軽減、\(summary.map { String(format: "%.0fパーセント", $0.reductionPercentage) } ?? "計測前")")
+    }
+
+    private func comparisonValue(title: String, value: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.44))
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 5)
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private func legend(color: Color, title: String) -> some View {
+        HStack(spacing: 4) {
+            Capsule()
+                .fill(color)
+                .frame(width: 10, height: 2)
+            Text(title)
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.48))
+        }
+    }
+
+    private func comparisonRow(_ title: String, value: Double?, accent: Bool = false) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.45))
+            Spacer()
+            Text(value.map { String(format: "%.0f", $0) } ?? "--")
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundStyle(accent ? recoveryColor : .white.opacity(0.72))
+                .monospacedDigit()
+        }
+    }
+
+    private var recoveryColor: Color {
+        Color(red: 0.42, green: 0.72, blue: 1.0)
+    }
+
     private func suggestionContent(_ suggestion: BreakSuggestion) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 10) {
@@ -260,16 +516,6 @@ private struct TopStatusCapsuleView: View {
                         .foregroundStyle(.white.opacity(0.56))
                 }
                 Spacer()
-                Button {
-                    manager.setExpanded(false)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(7)
-                        .background(.white.opacity(0.08), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.72))
             }
 
             Text(suggestion.action)
@@ -332,13 +578,15 @@ private struct TopStatusCapsuleView: View {
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                .background(
+                    prominent ? Color.white : Color.white.opacity(0.10),
+                    in: Capsule()
+                )
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .foregroundStyle(prominent ? .black : .white.opacity(0.82))
-        .background(
-            prominent ? Color.white : Color.white.opacity(0.10),
-            in: Capsule()
-        )
+        .contentShape(Capsule())
         .disabled(measurement.isChanging)
     }
 
@@ -351,6 +599,7 @@ private struct TopStatusCapsuleView: View {
     }
 
     private func showSuggestion(_ suggestion: BreakSuggestion) {
+        dashboardCollapseTask?.cancel()
         suggestionCollapseTask?.cancel()
         breakSuggestion = suggestion
         manager.setExpanded(true)
@@ -361,10 +610,24 @@ private struct TopStatusCapsuleView: View {
         }
     }
 
+    private func scheduleDashboardCollapse() {
+        dashboardCollapseTask?.cancel()
+        dashboardCollapseTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, breakSuggestion == nil, !isHovering else { return }
+            manager.setExpanded(false)
+        }
+    }
+
     private var compactTitle: String {
         if measurement.isOnBreak { return "休憩中" }
         if measurement.hasSession { return "見守り中" }
         return "計測を始めよう"
+    }
+
+    private var recoveryPercentageText: String {
+        guard let summary = measurement.recoverySummary else { return "--%軽減" }
+        return "\(Int(summary.reductionPercentage.rounded()))%軽減"
     }
 
     private var expandedTitle: String {
@@ -402,6 +665,103 @@ private struct TopStatusCapsuleView: View {
         case "中": return Color(red: 1.0, green: 0.72, blue: 0.32)
         default: return Color(red: 0.48, green: 0.90, blue: 0.67)
         }
+    }
+}
+
+private struct RecoveryComparisonGraph: View {
+    let points: [ComparisonDataPoint]
+    let accentColor: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: proxy.size.height))
+                    path.addLine(to: CGPoint(x: proxy.size.width, y: proxy.size.height))
+                }
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+
+                if points.count >= 2 {
+                    differenceArea(in: proxy.size)
+                        .fill(
+                            LinearGradient(
+                                colors: [accentColor.opacity(0.34), accentColor.opacity(0.08)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                    linePath(in: proxy.size, value: { $0.noBreakScore })
+                        .stroke(
+                            .white.opacity(0.48),
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round, dash: [3, 3])
+                        )
+
+                    linePath(in: proxy.size, value: { $0.actualScore })
+                        .stroke(accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                } else {
+                    Text("計測を続けると比較が表示されます")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.34))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .clipped()
+    }
+
+    private func linePath(
+        in size: CGSize,
+        value: (ComparisonDataPoint) -> Double
+    ) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+
+        for (index, point) in points.enumerated() {
+            let x = size.width * CGFloat(index) / CGFloat(points.count - 1)
+            let normalized = min(100, max(0, value(point))) / 100
+            let y = size.height * CGFloat(1 - normalized)
+            if index == 0 {
+                path.move(to: CGPoint(x: x, y: y))
+            } else {
+                path.addLine(to: CGPoint(x: x, y: y))
+            }
+        }
+        return path
+    }
+
+    private func differenceArea(in size: CGSize) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+
+        for (index, point) in points.enumerated() {
+            let coordinate = coordinate(
+                index: index,
+                score: point.noBreakScore,
+                size: size
+            )
+            if index == 0 {
+                path.move(to: coordinate)
+            } else {
+                path.addLine(to: coordinate)
+            }
+        }
+
+        for (index, point) in points.enumerated().reversed() {
+            path.addLine(to: coordinate(
+                index: index,
+                score: point.actualScore,
+                size: size
+            ))
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    private func coordinate(index: Int, score: Double, size: CGSize) -> CGPoint {
+        let x = size.width * CGFloat(index) / CGFloat(max(1, points.count - 1))
+        let normalized = min(100, max(0, score)) / 100
+        return CGPoint(x: x, y: size.height * CGFloat(1 - normalized))
     }
 }
 
