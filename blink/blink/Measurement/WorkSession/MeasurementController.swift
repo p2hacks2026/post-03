@@ -17,6 +17,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var frameCount = 0
     @Published private(set) var blinkCount = 0
     @Published private(set) var fatigueScore: Double?
+    @Published private(set) var recoverySummary: DailyRecoverySummary?
     @Published private(set) var todayCumulativeWorkSeconds = 0
     @Published private(set) var continuousWorkSecondsSinceLongBreak = 0
     @Published private(set) var secondsSinceMicroBreak = 0
@@ -260,7 +261,8 @@ final class MeasurementController: ObservableObject {
             totalWorkMinutes: Double(todayCumulativeWorkSeconds) / 60
         )
         fatigueScore = eyeStrainEvaluator.evaluate(input: input)
-        let result = recoveryTracker.update(input: input)
+        _ = recoveryTracker.update(input: input)
+        recoverySummary = recoveryTracker.currentSummary()
         saveTimeSnapshot()
     }
 

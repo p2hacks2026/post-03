@@ -7,7 +7,7 @@ final class TopStatusCapsuleManager: ObservableObject {
     @Published private(set) var isExpanded = false
 
     private let compactSize = CGSize(width: 260, height: 32)
-    private let expandedSize = CGSize(width: 400, height: 220)
+    private let expandedSize = CGSize(width: 400, height: 300)
     private var panel: TopStatusCapsulePanel?
 
     func present(
@@ -218,6 +218,8 @@ private struct TopStatusCapsuleView: View {
                 metric(title: "状態", value: fatigueLevelText, icon: "waveform.path.ecg")
             }
 
+            recoveryComparison
+
             HStack(spacing: 8) {
                 if !measurement.hasSession {
                     capsuleButton("計測を始める", icon: "play.fill", prominent: true) {
@@ -244,6 +246,55 @@ private struct TopStatusCapsuleView: View {
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 1)
+    }
+
+    private var recoveryComparison: some View {
+        let summary = measurement.recoverySummary
+        let points = Array((summary?.history ?? []).suffix(24))
+
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("休憩による負担軽減")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.72))
+                    HStack(spacing: 10) {
+                        legend(color: .white.opacity(0.55), title: "休憩なし")
+                        legend(color: recoveryColor, title: "休憩あり")
+                    }
+                }
+
+                Spacer()
+
+                Text(summary.map { String(format: "%.0f%%", $0.reductionPercentage) } ?? "--%")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(recoveryColor)
+                    .monospacedDigit()
+            }
+
+            RecoveryComparisonGraph(points: points, accentColor: recoveryColor)
+                .frame(height: 38)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("休憩による負担軽減、\(summary.map { String(format: "%.0fパーセント", $0.reductionPercentage) } ?? "計測前")")
+    }
+
+    private func legend(color: Color, title: String) -> some View {
+        HStack(spacing: 4) {
+            Capsule()
+                .fill(color)
+                .frame(width: 10, height: 2)
+            Text(title)
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.48))
+        }
+    }
+
+    private var recoveryColor: Color {
+        Color(red: 0.42, green: 0.72, blue: 1.0)
     }
 
     private func suggestionContent(_ suggestion: BreakSuggestion) -> some View {
@@ -402,6 +453,60 @@ private struct TopStatusCapsuleView: View {
         case "中": return Color(red: 1.0, green: 0.72, blue: 0.32)
         default: return Color(red: 0.48, green: 0.90, blue: 0.67)
         }
+    }
+}
+
+private struct RecoveryComparisonGraph: View {
+    let points: [ComparisonDataPoint]
+    let accentColor: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: proxy.size.height))
+                    path.addLine(to: CGPoint(x: proxy.size.width, y: proxy.size.height))
+                }
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+
+                if points.count >= 2 {
+                    linePath(in: proxy.size, value: { $0.noBreakScore })
+                        .stroke(
+                            .white.opacity(0.48),
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round, dash: [3, 3])
+                        )
+
+                    linePath(in: proxy.size, value: { $0.actualScore })
+                        .stroke(accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                } else {
+                    Text("計測を続けると比較が表示されます")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.34))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .clipped()
+    }
+
+    private func linePath(
+        in size: CGSize,
+        value: (ComparisonDataPoint) -> Double
+    ) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+
+        for (index, point) in points.enumerated() {
+            let x = size.width * CGFloat(index) / CGFloat(points.count - 1)
+            let normalized = min(100, max(0, value(point))) / 100
+            let y = size.height * CGFloat(1 - normalized)
+            if index == 0 {
+                path.move(to: CGPoint(x: x, y: y))
+            } else {
+                path.addLine(to: CGPoint(x: x, y: y))
+            }
+        }
+        return path
     }
 }
 
