@@ -296,9 +296,20 @@ private struct TopStatusCapsuleView: View {
                 legend(color: .white.opacity(0.55), title: "休憩なしの予測")
                 legend(color: recoveryColor, title: "実際の疲労度")
                 Spacer()
+#if DEBUG
+                Button {
+                    measurement.playRecoveryBenefitDemo()
+                } label: {
+                    Label("効果デモ", systemImage: "play.fill")
+                        .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(recoveryColor)
+#else
                 Text("青い差が休憩のメリット")
                     .font(.system(size: 8.5, weight: .medium, design: .rounded))
                     .foregroundStyle(recoveryColor.opacity(0.82))
+#endif
             }
         }
         .padding(.horizontal, 10)
