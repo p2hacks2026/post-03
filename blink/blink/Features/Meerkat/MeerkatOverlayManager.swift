@@ -21,6 +21,7 @@ final class MeerkatOverlayManager: ObservableObject {
         _ level: RestAlertLevel,
         prompt: String,
         canStartBreak: Bool,
+        shouldAskSnoozeReason: @escaping () -> Bool,
         onRest: @escaping () -> Void,
         onSnooze: @escaping (SnoozeReason) -> Void,
         onNoResponse: @escaping () -> Void
@@ -38,6 +39,7 @@ final class MeerkatOverlayManager: ObservableObject {
             startsCrouched: startsCrouched,
             prompt: prompt,
             canStartBreak: canStartBreak,
+            shouldAskSnoozeReason: shouldAskSnoozeReason,
             onRest: onRest,
             onSnooze: onSnooze,
             onNoResponse: onNoResponse
@@ -50,6 +52,7 @@ final class MeerkatOverlayManager: ObservableObject {
         startsCrouched: Bool = false,
         prompt: String? = nil,
         canStartBreak: Bool = false,
+        shouldAskSnoozeReason: @escaping () -> Bool = { true },
         onRest: @escaping () -> Void = {},
         onSnooze: @escaping (SnoozeReason) -> Void = { _ in },
         onNoResponse: @escaping () -> Void = {}
@@ -75,6 +78,7 @@ final class MeerkatOverlayManager: ObservableObject {
                 startDate: start,
                 startsCrouched: startsCrouched,
                 canStartBreak: canStartBreak,
+                shouldAskSnoozeReason: shouldAskSnoozeReason,
                 onRest: onRest,
                 onSnooze: onSnooze,
                 onNoResponse: onNoResponse
@@ -154,6 +158,7 @@ private struct MeerkatNotificationOverlayView: View {
     let startDate: Date
     let startsCrouched: Bool
     let canStartBreak: Bool
+    let shouldAskSnoozeReason: () -> Bool
     let onRest: () -> Void
     let onSnooze: (SnoozeReason) -> Void
     let onNoResponse: () -> Void
@@ -202,8 +207,12 @@ private struct MeerkatNotificationOverlayView: View {
                             beginDismissal(.rest)
                         }
                         choiceButton("あとで休憩する", fillsWidth: false) {
-                            hasInteracted = true
-                            isChoosingSnoozeReason = true
+                            if shouldAskSnoozeReason() {
+                                hasInteracted = true
+                                isChoosingSnoozeReason = true
+                            } else {
+                                beginDismissal(.snooze(.noReason))
+                            }
                         }
                     }
                     .controlSize(.small)

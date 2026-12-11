@@ -224,6 +224,7 @@ struct NotificationDemoView: View {
             level,
             prompt: prompt.rawValue,
             canStartBreak: canStartBreak,
+            shouldAskSnoozeReason: { personalizationEnabled },
             onRest: { restFromPrompt(recordID: activeNotificationRecordID) },
             onSnooze: { reason in snoozeFromPrompt(reason, recordID: activeNotificationRecordID) },
             onNoResponse: { noResponseToPrompt(recordID: activeNotificationRecordID) }
