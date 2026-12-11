@@ -41,6 +41,7 @@ struct NotificationDemoView: View {
         let score: Double
     }
 
+    @AppStorage("notificationPersonalizationEnabled") private var personalizationEnabled = true
     @State private var mode: DemoNotificationMode = .balanced
     @State private var manualPrompt: DemoPrompt?
     @State private var pendingPrompt: DemoPrompt?
@@ -77,6 +78,16 @@ struct NotificationDemoView: View {
                     }
                     .pickerStyle(.segmented)
 
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("パーソナライズ（通知データの記録）", isOn: $personalizationEnabled)
+                        .toggleStyle(.switch)
+                    Text(personalizationEnabled
+                         ? "オン：通知と反応を端末内のJSONに記録します（通知タイミングの自動調整は未対応）"
+                         : "オフ：通知イベントは記録しません。計測セッションのJSON保存は別です")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 10) {
@@ -143,6 +154,15 @@ struct NotificationDemoView: View {
             .onChange(of: prompt) { _, newPrompt in
                 synchronizeMeerkat(with: newPrompt)
             }
+            .onChange(of: personalizationEnabled) { _, isEnabled in
+                recordingError = nil
+                if !isEnabled {
+                    activeNotificationRecordID = nil
+                } else if let prompt {
+                    // 記録をオンにした時点で表示中の通知を、新しい記録対象として扱う。
+                    synchronizeMeerkat(with: prompt)
+                }
+            }
             .onChange(of: snoozing) { wasSnoozing, isSnoozing in
                 guard wasSnoozing, !isSnoozing, manualPrompt == nil else { return }
                 pendingPrompt = automaticPrompt
@@ -204,14 +224,14 @@ struct NotificationDemoView: View {
             level,
             prompt: prompt.rawValue,
             canStartBreak: canStartBreak,
-            onRest: { restFromPrompt(recordID: notificationID) },
-            onSnooze: { reason in snoozeFromPrompt(reason, recordID: notificationID) },
-            onNoResponse: { noResponseToPrompt(recordID: notificationID) }
+            onRest: { restFromPrompt(recordID: activeNotificationRecordID) },
+            onSnooze: { reason in snoozeFromPrompt(reason, recordID: activeNotificationRecordID) },
+            onNoResponse: { noResponseToPrompt(recordID: activeNotificationRecordID) }
         )
         ownsMeerkatOverlay = true
     }
 
-    private func restFromPrompt(recordID: UUID) {
+    private func restFromPrompt(recordID: UUID?) {
         recordOutcome(.init(kind: .breakStarted, occurredAt: .now), for: recordID)
         lastNotificationResponse = .breakStarted
         activeNotificationRecordID = nil
@@ -223,7 +243,7 @@ struct NotificationDemoView: View {
         onTakeBreak()
     }
 
-    private func snoozeFromPrompt(_ reason: SnoozeReason, recordID: UUID) {
+    private func snoozeFromPrompt(_ reason: SnoozeReason, recordID: UUID?) {
         recordOutcome(.init(kind: .snoozed, occurredAt: .now, snoozeReason: reason), for: recordID)
         lastNotificationResponse = .snoozed(reason)
         activeNotificationRecordID = nil
@@ -233,7 +253,7 @@ struct NotificationDemoView: View {
         dismissLinkedMeerkat()
     }
 
-    private func noResponseToPrompt(recordID: UUID) {
+    private func noResponseToPrompt(recordID: UUID?) {
         recordOutcome(.init(kind: .noResponse, occurredAt: .now), for: recordID)
         lastNotificationResponse = .noResponse
         activeNotificationRecordID = nil
@@ -243,7 +263,8 @@ struct NotificationDemoView: View {
         dismissLinkedMeerkat()
     }
 
-    private func createNotificationRecord(for prompt: DemoPrompt) -> UUID {
+    private func createNotificationRecord(for prompt: DemoPrompt) -> UUID? {
+        guard personalizationEnabled else { return nil }
         let now = Date.now
         let id = UUID()
         let context = NotificationEventContext(
@@ -268,6 +289,7 @@ struct NotificationDemoView: View {
             feedback: nil
         )
         Task { @MainActor in
+            guard personalizationEnabled else { return }
             do {
                 try await NotificationEventStore.shared.append(record)
                 recordingError = nil
@@ -278,8 +300,10 @@ struct NotificationDemoView: View {
         return id
     }
 
-    private func recordOutcome(_ outcome: NotificationEventOutcome, for id: UUID) {
+    private func recordOutcome(_ outcome: NotificationEventOutcome, for id: UUID?) {
+        guard personalizationEnabled, let id else { return }
         Task { @MainActor in
+            guard personalizationEnabled else { return }
             do {
                 try await NotificationEventStore.shared.recordOutcome(outcome, for: id)
                 recordingError = nil
