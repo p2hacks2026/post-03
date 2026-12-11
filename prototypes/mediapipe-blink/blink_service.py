@@ -1,21 +1,35 @@
 # Macアプリから画像を受け取り、同じ端末内でMediaPipeの計測結果を返す。カメラは開かない。
-"""Macアプリからフレームを受け取る、開発用のローカル計測サービス。"""
+"""Macアプリからフレームを受け取るローカル計測サービス。"""
 
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 from pathlib import Path
-
-import cv2
-import numpy as np
-
-from blink_preview import BlinkAnalyzer, BlinkCounter, create_landmarker
+import sys
+from threading import Thread
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--packages", type=Path)
+    parser.add_argument("--ready-file", type=Path)
     args = parser.parse_args()
+
+    if args.ready_file:
+        def exit_when_app_closes():
+            while os.read(sys.stdin.fileno(), 1024):
+                pass
+            os._exit(0)
+
+        Thread(target=exit_when_app_closes, daemon=True).start()
+
+    if args.packages:
+        sys.path[:0] = [str(args.packages), str(Path(__file__).resolve().parent)]
+    import cv2
+    import numpy as np
+    from blink_preview import BlinkAnalyzer, BlinkCounter, create_landmarker
 
     with create_landmarker(args.model) as detector:
         analyzer = BlinkAnalyzer(detector)
@@ -62,8 +76,13 @@ def main():
                 pass
 
         # 端末外からの接続を受け付けない。
-        with HTTPServer(("127.0.0.1", 18765), Handler) as server:
-            print("MediaPipe 起動済み (127.0.0.1:18765)", flush=True)
+        port = 0 if args.ready_file else 18765
+        with HTTPServer(("127.0.0.1", port), Handler) as server:
+            if args.ready_file:
+                pending = args.ready_file.with_suffix(".tmp")
+                pending.write_text(str(server.server_port), encoding="utf-8")
+                pending.replace(args.ready_file)
+            print(f"MediaPipe 起動済み (127.0.0.1:{server.server_port})", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

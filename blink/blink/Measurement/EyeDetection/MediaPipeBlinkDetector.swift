@@ -20,7 +20,11 @@ nonisolated final class MediaPipeBlinkDetector: Sendable {
     let id = UUID()
     private let context = CIContext()
     private let slot = DispatchSemaphore(value: 1)
-    private let url = URL(string: "http://127.0.0.1:18765/analyze")!
+    private let url: URL
+
+    init(url: URL) {
+        self.url = url
+    }
 
     func submit(_ frame: CMSampleBuffer, completion: @escaping @Sendable (MediaPipeBlinkResult?) -> Void) {
         // 処理中なら古いフレームを溜めず、次に届くフレームを待つ。

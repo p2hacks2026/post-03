@@ -1,4 +1,4 @@
-// アプリの入口。Macでは計測画面、iPhoneではレポートと設定を開く。
+// アプリの入口。Macではオンボーディングとメニューバー、iPhoneではレポートと設定を開く。
 
 import SwiftUI
 #if os(macOS)
@@ -14,9 +14,7 @@ import AppKit
 
     #if os(macOS)
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
-    @StateObject private var measurement = MeasurementController()
-    @StateObject private var meerkatOverlay = MeerkatOverlayManager()
-    @StateObject private var topStatusCapsule = TopStatusCapsuleManager()
+    @AppStorage("hasCompletedMacOnboardingV1") private var hasCompletedMacOnboarding = false
     #endif
 
     init() {
@@ -25,42 +23,41 @@ import AppKit
     }
 
     var body: some Scene {
-        WindowGroup {
-            #if os(iOS)
-            iPhoneRootView()
-            #elseif os(macOS)
-            MacRootView(measurement: measurement, meerkatOverlay: meerkatOverlay)
-                .background {
-                    Color.clear
-                        .frame(width: 0, height: 0)
-                        .onAppear {
-                            topStatusCapsule.present(
-                                measurement: measurement,
-                                meerkatOverlay: meerkatOverlay
-                            )
-                        }
-                }
-            #else
-            ContentView()
-            #endif
+        #if os(macOS)
+        Window("Bl!nk", id: "mac-onboarding") {
+            MacRootView(
+                measurement: firebaseDelegate.measurement,
+                meerkatOverlay: firebaseDelegate.meerkatOverlay
+            )
         }
-        #if os(macOS)
         .defaultSize(width: 980, height: 680)
+        #if !DEBUG
+        .defaultLaunchBehavior(hasCompletedMacOnboarding ? .suppressed : .presented)
+        .restorationBehavior(.disabled)
         #endif
-        #if os(macOS)
+
         Window("同期アカウント", id: "sync-account") {
             SyncAccountSection()
                 .padding(20)
                 .frame(minWidth: 320)
         }
         .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
         MenuBarExtra {
-            MeasurementMenuView(measurement: measurement)
+            MeasurementMenuView(measurement: firebaseDelegate.measurement)
         } label: {
             Image(nsImage: menuIcon)
                 .accessibilityLabel("blink")
         }
         .menuBarExtraStyle(.window)
+        #else
+        WindowGroup {
+            #if os(iOS)
+            iPhoneRootView()
+            #else
+            ContentView()
+            #endif
+        }
         #endif
     }
 
