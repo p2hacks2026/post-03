@@ -183,9 +183,6 @@ struct ContentView: View {
         .padding(24)
         .frame(minWidth: 340, minHeight: 180)
         .task { await measurement.loadLatest() }
-        .onAppear {
-            meerkatOverlay.onBreakStarted = { measurement.takeBreak() }
-        }
         #if DEBUG
         .sheet(isPresented: $showsMeerkatAudit) {
             MeerkatAssetAuditView()

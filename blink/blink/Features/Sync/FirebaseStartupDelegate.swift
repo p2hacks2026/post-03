@@ -16,9 +16,16 @@ final class FirebaseStartupDelegate: NSObject, UIApplicationDelegate {
 #elseif os(macOS)
 import AppKit
 
+@MainActor
 final class FirebaseStartupDelegate: NSObject, NSApplicationDelegate {
+    let measurement = MeasurementController()
+    let meerkatOverlay = MeerkatOverlayManager()
+    private let topStatusCapsule = TopStatusCapsuleManager()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureFirebase()
+        meerkatOverlay.onBreakStarted = { [weak measurement] in measurement?.takeBreak() }
+        topStatusCapsule.present(measurement: measurement, meerkatOverlay: meerkatOverlay)
     }
 }
 #endif

@@ -4,9 +4,9 @@ set -eu
 
 directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 service="$directory/blink_service.py"
-cache="$directory/.cache"
+cache="${BLINK_MEDIAPIPE_CACHE:-$directory/.cache}"
 requirements_hash=$(/usr/bin/shasum -a 256 "$directory/requirements.txt")
-arch=$(/usr/bin/uname -m)
+arch=${BLINK_PYTHON_ARCH:-$(/usr/bin/uname -m)}
 runtime="$cache/xcode-python-3.14.10-20261124-$arch-${requirements_hash%% *}"
 python="$runtime/python/bin/python3"
 model="$runtime/face_landmarker.task"
@@ -63,6 +63,11 @@ managed_pid() {
 }
 
 case "${1:-}" in
+    prepare)
+        /bin/mkdir -p "$cache"
+        prepare_runtime >&2
+        printf '%s\n' "$runtime"
+        ;;
     start)
         /bin/mkdir -p "$cache"
         if managed_pid >/dev/null; then exit 0; fi

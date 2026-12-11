@@ -38,6 +38,7 @@ private enum MacNotificationPersonality: String, CaseIterable, Identifiable {
 }
 
 struct MacRootView: View {
+    @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("hasCompletedMacOnboardingV1") private var hasCompletedOnboarding = false
 
     @ObservedObject var measurement: MeasurementController
@@ -46,8 +47,12 @@ struct MacRootView: View {
     var body: some View {
         Group {
             if hasCompletedOnboarding {
+                #if DEBUG
                 ContentView(measurement: measurement, meerkatOverlay: meerkatOverlay)
                     .transition(.opacity)
+                #else
+                Color.clear.onAppear { dismissWindow(id: "mac-onboarding") }
+                #endif
             } else {
                 MacOnboardingFlowView {
                     withAnimation(.smooth(duration: 0.55)) {
@@ -56,6 +61,10 @@ struct MacRootView: View {
                 }
                 .transition(.opacity)
             }
+        }
+        .task(id: hasCompletedOnboarding) {
+            guard !hasCompletedOnboarding else { return }
+            await measurement.prepareMeasurementEngine()
         }
     }
 }
@@ -335,8 +344,8 @@ struct MacOnboardingFlowView: View {
         MacOnboardingPage(
             eyebrow: "READY",
             title: "準備完了",
-            message: "必要なときだけ会いにきます。設定はあとからいつでも変更できます。",
-            buttonTitle: "見守りを始める",
+            message: "メニューバーのBl!nkから計測を始められます。",
+            buttonTitle: "完了",
             action: onComplete
         ) {
             animatedMeerkat(level: .gentle, startsCrouched: false)
