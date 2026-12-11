@@ -30,6 +30,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var status = "停止中"
     @Published private(set) var isChanging = false
 
+    private let mediaPipe = MediaPipeService()
     private var session: MeasurementSession?
     private var runID: UUID?
     private var runBlinkCount = 0
@@ -345,6 +346,11 @@ final class MeasurementController: ObservableObject {
         startCapture()
     }
 
+    func prepareMeasurementEngine() async {
+        // The usual Start action retries and reports an error if preparation fails.
+        _ = try? await mediaPipe.start()
+    }
+
     func recalibrateProximity() {
         proximity = ProximityDetector()
     }
@@ -409,7 +415,15 @@ final class MeasurementController: ObservableObject {
             }
 
             // 再開時は新しい解析器を使い、休憩前後を1回の瞬きとして扱わない。
-            let detector = MediaPipeBlinkDetector()
+            status = "計測エンジンを起動中"
+            let endpoint: URL
+            do {
+                endpoint = try await mediaPipe.start()
+            } catch {
+                status = error.localizedDescription
+                return
+            }
+            let detector = MediaPipeBlinkDetector(url: endpoint)
             let id = detector.id
             let priorFrames = frameCount
             let camera = CameraCapture(
