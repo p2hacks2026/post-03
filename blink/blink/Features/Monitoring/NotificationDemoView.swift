@@ -276,7 +276,7 @@ struct NotificationDemoView: View {
         }
         let notificationID = activeNotificationRecordID ?? createNotificationRecord(for: prompt)
         activeNotificationRecordID = notificationID
-        meerkatOverlay.showPersistent(
+        let didShow = meerkatOverlay.showPersistent(
             level,
             prompt: prompt.rawValue,
             canStartBreak: canStartBreak,
@@ -286,6 +286,9 @@ struct NotificationDemoView: View {
             onNoResponse: { noResponseToPrompt(recordID: activeNotificationRecordID) }
         )
         ownsMeerkatOverlay = true
+        if didShow, manualPrompt == nil, canEvaluateAutomaticNotifications, let sessionID {
+            WatchPushCloud.publishRestPrompt(sessionID: sessionID, level: level)
+        }
     }
 
     private func restFromPrompt(recordID: UUID?) {

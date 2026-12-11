@@ -20,6 +20,12 @@ import AppKit
     init() {
         configureFirebase()
         MeerkatColorStore.shared.start()
+        #if os(iOS) || os(macOS)
+        WatchFatigueSync.shared.start()
+        #endif
+        #if os(iOS)
+        WatchPushRegistration.shared.start()
+        #endif
     }
 
     var body: some Scene {

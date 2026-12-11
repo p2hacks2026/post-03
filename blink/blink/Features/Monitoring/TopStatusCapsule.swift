@@ -157,6 +157,26 @@ private struct TopStatusCapsuleView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if !DEBUG
+        .background {
+            NotificationDemoView(
+                meerkatOverlay: meerkatOverlay,
+                secondsSinceLastInput: measurement.secondsSinceLastInput,
+                hasDetectedInputSinceStart: measurement.hasDetectedInputSinceStart,
+                canStartBreak: measurement.hasSession && !measurement.isOnBreak && !measurement.isChanging,
+                canEvaluateAutomaticNotifications: measurement.canEvaluateAutomaticNotifications,
+                fatigueLevel: measurement.fatigueLevel,
+                fatigueScore: measurement.fatigueScore,
+                sessionID: measurement.currentSessionID,
+                continuousWorkSeconds: measurement.continuousWorkSecondsSinceLongBreak,
+                secondsSinceLastBreak: measurement.secondsSinceMicroBreak,
+                lastBreakDuration: measurement.lastBreakDuration,
+                onTakeBreak: measurement.takeBreak
+            )
+            .hidden()
+            .accessibilityHidden(true)
+        }
+        #endif
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: manager.displayedSize)
         .onChange(of: measurement.isOnBreak) { _, isOnBreak in
             if isOnBreak, breakSuggestion == nil {

@@ -321,6 +321,17 @@ struct SyncAccountSection: View {
     }
 
     private func signOut() {
+        #if os(iOS)
+        Task {
+            await WatchPushRegistration.shared.unregisterBeforeSignOut()
+            finishSignOut()
+        }
+        #else
+        finishSignOut()
+        #endif
+    }
+
+    private func finishSignOut() {
         errorMessage = nil
         do {
             try Auth.auth().signOut()
