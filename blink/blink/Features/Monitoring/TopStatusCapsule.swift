@@ -7,7 +7,7 @@ final class TopStatusCapsuleManager: ObservableObject {
     @Published private(set) var isExpanded = false
 
     private let compactSize = CGSize(width: 260, height: 32)
-    private let expandedSize = CGSize(width: 400, height: 300)
+    private let expandedSize = CGSize(width: 400, height: 340)
     private var panel: TopStatusCapsulePanel?
 
     func present(
@@ -251,35 +251,76 @@ private struct TopStatusCapsuleView: View {
     private var recoveryComparison: some View {
         let summary = measurement.recoverySummary
         let points = Array((summary?.history ?? []).suffix(24))
+        let latest = points.last
+        let reduction = summary?.reductionPercentage
+        let scoreDifference = latest.map { max(0, $0.noBreakScore - $0.actualScore) }
 
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("休憩による負担軽減")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                    HStack(spacing: 10) {
-                        legend(color: .white.opacity(0.55), title: "休憩なし")
-                        legend(color: recoveryColor, title: "休憩あり")
-                    }
-                }
+                Text(reduction.map { "休憩で目の負担を \(Int($0.rounded()))%軽減" } ?? "休憩の効果を計測中")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
                 Spacer()
 
-                Text(summary.map { String(format: "%.0f%%", $0.reductionPercentage) } ?? "--%")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(recoveryColor)
-                    .monospacedDigit()
+                if let scoreDifference {
+                    Text(String(format: "−%.0f", scoreDifference))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(recoveryColor)
+                        .monospacedDigit()
+                }
+            }
+
+            HStack(spacing: 8) {
+                comparisonValue(
+                    title: "休憩なしなら",
+                    value: latest.map { String(format: "%.0f", $0.noBreakScore) } ?? "--",
+                    color: .white.opacity(0.62)
+                )
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.3))
+
+                comparisonValue(
+                    title: "実際の疲労度",
+                    value: latest.map { String(format: "%.0f", $0.actualScore) } ?? "--",
+                    color: recoveryColor
+                )
             }
 
             RecoveryComparisonGraph(points: points, accentColor: recoveryColor)
-                .frame(height: 38)
+                .frame(height: 42)
+
+            HStack(spacing: 10) {
+                legend(color: .white.opacity(0.55), title: "休憩なしの予測")
+                legend(color: recoveryColor, title: "実際の疲労度")
+                Spacer()
+                Text("青い差が休憩のメリット")
+                    .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(recoveryColor.opacity(0.82))
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("休憩による負担軽減、\(summary.map { String(format: "%.0fパーセント", $0.reductionPercentage) } ?? "計測前")")
+    }
+
+    private func comparisonValue(title: String, value: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.44))
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 5)
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 
     private func legend(color: Color, title: String) -> some View {
@@ -470,6 +511,15 @@ private struct RecoveryComparisonGraph: View {
                 .stroke(.white.opacity(0.08), lineWidth: 1)
 
                 if points.count >= 2 {
+                    differenceArea(in: proxy.size)
+                        .fill(
+                            LinearGradient(
+                                colors: [accentColor.opacity(0.34), accentColor.opacity(0.08)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
                     linePath(in: proxy.size, value: { $0.noBreakScore })
                         .stroke(
                             .white.opacity(0.48),
@@ -507,6 +557,40 @@ private struct RecoveryComparisonGraph: View {
             }
         }
         return path
+    }
+
+    private func differenceArea(in size: CGSize) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+
+        for (index, point) in points.enumerated() {
+            let coordinate = coordinate(
+                index: index,
+                score: point.noBreakScore,
+                size: size
+            )
+            if index == 0 {
+                path.move(to: coordinate)
+            } else {
+                path.addLine(to: coordinate)
+            }
+        }
+
+        for (index, point) in points.enumerated().reversed() {
+            path.addLine(to: coordinate(
+                index: index,
+                score: point.actualScore,
+                size: size
+            ))
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    private func coordinate(index: Int, score: Double, size: CGSize) -> CGPoint {
+        let x = size.width * CGFloat(index) / CGFloat(max(1, points.count - 1))
+        let normalized = min(100, max(0, score)) / 100
+        return CGPoint(x: x, y: size.height * CGFloat(1 - normalized))
     }
 }
 
