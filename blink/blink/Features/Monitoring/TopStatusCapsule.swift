@@ -93,7 +93,9 @@ final class TopStatusCapsuleManager: ObservableObject {
         let travel = max(1, abs(to.height - from.height))
         let progress = min(1, directedDistance / travel)
         let size = CGSize(
-            width: from.width + (to.width - from.width) * progress,
+            // ドラッグ中は横幅を変えず、上端へ縦方向に収納する。
+            // 横幅まで補間すると段階的に縮んで見えるため、確定時だけ切り替える。
+            width: from.width,
             height: from.height + (to.height - from.height) * progress
         )
         panel?.resize(to: size, animated: false)
