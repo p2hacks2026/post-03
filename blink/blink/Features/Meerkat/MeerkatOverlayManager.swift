@@ -180,10 +180,16 @@ private struct MeerkatNotificationOverlayView: View {
                 startDate: startDate,
                 persistsUntilDismissed: true,
                 startsCrouched: startsCrouched,
-                onTap: {}
+                onTap: {
+                    guard canStartBreak else { return }
+                    onRest()
+                }
             )
             .scaleEffect(0.28, anchor: .topLeading)
             .frame(width: 140, height: 182, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(canStartBreak ? .isButton : [])
+            .accessibilityHint(canStartBreak ? "クリックすると休憩を始めます" : "")
         }
         .padding(4)
         .frame(width: 450, height: 190, alignment: .bottomLeading)
