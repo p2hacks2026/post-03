@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blink 名刺カード</title>
+<style>
+    body { margin: 32px auto; padding: 0 16px; max-width: 720px; font: 16px system-ui; }
+    canvas { display: block; width: 100%; margin: 16px 0; border-radius: 16px; }
+</style>
+<label><input type="checkbox" id="fourth"> 右下の項目を表示</label>
+<canvas aria-label="今日の目の記録カード"></canvas>
+<a id="download" download="blink-record.png">PNGを保存</a>
+<p id="error" role="alert"></p>
+<script type="module">
+    import { renderRecordCard } from "./card.mjs";
+    const canvas = document.querySelector("canvas");
+    const fourth = document.querySelector("#fourth");
+    const download = document.querySelector("#download");
+
+    async function render() {
+        try {
+            await renderRecordCard(canvas, {
+                date: "12月12日（土）",
+                imageURL: "../../blink/blink/Assets.xcassets/soft_meerkat_brown_level_1.imageset/soft_meerkat_brown_level_1.png",
+                slots: [
+                    { label: "瞬き", value: "—" },
+                    { label: "作業時間", value: "—" },
+                    { label: "平均距離", value: "—" },
+                    fourth.checked ? { label: "目の疲労度", value: "—" } : null
+                ]
+            });
+            download.href = canvas.toDataURL("image/png");
+        } catch {
+            document.querySelector("#error").textContent = "カード画像を作成できませんでした。";
+        }
+    }
+    fourth.addEventListener("change", render);
+    render();
+</script>
+</html>

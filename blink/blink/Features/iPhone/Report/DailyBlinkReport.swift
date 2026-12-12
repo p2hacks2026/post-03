@@ -10,6 +10,7 @@ struct DailyBlinkReport {
     /// 距離と作業時間は、セッションを開始した日に集計する。
     struct DayMetrics {
         private(set) var totals = SessionReportMetrics()
+        private(set) var totalWorkSeconds: Int?
         private var proximitySamples: [(Date, Double)] = []
         private var workSamples: [(Date, Double)] = []
 
@@ -27,6 +28,9 @@ struct DailyBlinkReport {
         mutating func add(_ data: [String: Any], startedAt: Date) {
             let session = SessionReportMetrics(data)
             totals.include(session)
+            if let seconds = data["totalWorkSeconds"] as? Int, seconds >= 0 {
+                totalWorkSeconds = (totalWorkSeconds ?? 0) + seconds
+            }
             if let value = session.proximityAverage { proximitySamples.append((startedAt, value)) }
             if let value = session.workAverage { workSamples.append((startedAt, value)) }
         }

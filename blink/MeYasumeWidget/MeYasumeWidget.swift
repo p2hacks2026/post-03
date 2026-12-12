@@ -29,8 +29,12 @@ private enum WidgetRestState: String, Codable {
         }
     }
 
-    var usesStandingPose: Bool {
-        self == .concerned || self == .urgent
+    var meerkatLevel: Int {
+        switch self {
+        case .idle, .gentle, .resting: 1
+        case .concerned: 2
+        case .urgent: 3
+        }
     }
 }
 
@@ -170,72 +174,11 @@ private struct WidgetMeerkatView: View {
     let state: WidgetRestState
     let color: MeerkatColor
 
-    private let canvas = CGSize(width: 500, height: 650)
-
     var body: some View {
-        GeometryReader { proxy in
-            let scale = min(proxy.size.width / canvas.width, proxy.size.height / canvas.height)
-
-            ZStack(alignment: .topLeading) {
-                part("tail", x: state.usesStandingPose ? 273 : 298, y: state.usesStandingPose ? 508 : 510, width: state.usesStandingPose ? 179 : 155, height: 83)
-                part("body", x: state.usesStandingPose ? 162 : 105, y: state.usesStandingPose ? 193 : 286, width: state.usesStandingPose ? 176 : 260, height: state.usesStandingPose ? 391 : 310)
-                part("foot_L", x: state.usesStandingPose ? 163 : 120, y: 562, width: 65, height: 34)
-                part("foot_R", x: state.usesStandingPose ? 272 : 191, y: 562, width: 66, height: 34)
-                part("head_base", x: state.usesStandingPose ? 122 : 74, y: state.usesStandingPose ? 38 : 205, width: 256, height: state.usesStandingPose ? 168 : 169)
-                eyes
-                part("arm_L", x: state.usesStandingPose ? 182 : 161, y: state.usesStandingPose ? 293 : 428, width: state.usesStandingPose ? 57 : 48, height: state.usesStandingPose ? 118 : 94)
-                part("arm_R", x: state.usesStandingPose ? 261 : 209, y: state.usesStandingPose ? 293 : 430, width: state.usesStandingPose ? 58 : 48, height: state.usesStandingPose ? 118 : 94)
-
-                if state == .concerned {
-                    sign
-                    Image("brows_mild").resizable().frame(width: 252, height: 164).position(x: 250, y: 122)
-                } else if state == .urgent {
-                    Image("brows_angry").resizable().frame(width: 252, height: 164).position(x: 250, y: 122)
-                    Image("anger_mark").resizable().frame(width: 68, height: 68).position(x: 390, y: 76)
-                }
-            }
-            .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
-            .scaleEffect(scale, anchor: .topLeading)
-            // scaleEffect changes drawing but not layout. Collapse the layout to
-            // the scaled canvas before centering so the character is not clipped.
-            .frame(width: canvas.width * scale, height: canvas.height * scale, alignment: .topLeading)
-            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entryAccessibilityLabel)
-    }
-
-    private var eyes: some View {
-        let closed = state == .resting
-        let name = closed ? "eyes_blink" : "eyes_open"
-        let crouched = !state.usesStandingPose
-        return Image(assetName(name, crouched: closed ? false : crouched))
+        Image(color.softAssetName(level: state.meerkatLevel))
             .resizable()
-            .frame(width: 252, height: 164)
-            .position(x: crouched ? 202 : 250, y: crouched ? 289 : 122)
-    }
-
-    private func part(_ name: String, x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> some View {
-        Image(assetName(name, crouched: !state.usesStandingPose))
-            .resizable()
-            .frame(width: width, height: height)
-            .position(x: x + width / 2, y: y + height / 2)
-    }
-
-    private func assetName(_ part: String, crouched: Bool) -> String {
-        color.assetName(part, crouched: crouched)
-    }
-
-    private var sign: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20).fill(.white)
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(red: 0.94, green: 0.50, blue: 0.62), lineWidth: 5))
-            Text("!")
-                .font(.system(size: 82, weight: .black, design: .rounded))
-                .foregroundStyle(Color(red: 0.94, green: 0.50, blue: 0.62))
-        }
-        .frame(width: 108, height: 109)
-        .position(x: 390, y: 140)
+            .scaledToFit()
+            .accessibilityLabel(entryAccessibilityLabel)
     }
 
     private var entryAccessibilityLabel: String {
@@ -244,7 +187,7 @@ private struct WidgetMeerkatView: View {
         case .gentle: "休憩を提案するミーアキャット"
         case .concerned: "休憩の看板を持ったミーアキャット"
         case .urgent: "今すぐ休憩してほしいミーアキャット"
-        case .resting: "目を閉じて休憩するミーアキャット"
+        case .resting: "休憩中のミーアキャット"
         }
     }
 }
