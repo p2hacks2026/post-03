@@ -10,6 +10,7 @@ struct ReportDetailView: View {
     let today: Date
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .caption) private var chartHeight = 244
     @State private var selectedPeriod: ReportPeriod = .day
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedDay: Date?
@@ -108,11 +109,11 @@ struct ReportDetailView: View {
 
                     // グラフ本体
                     if selectedPeriod == .month || selectedPeriod == .year {
-                        chartView.frame(height: 204)
+                        chartView.frame(height: chartHeight)
                             .contentShape(Rectangle())
                             .simultaneousGesture(periodSwipe)
                     } else {
-                        chartView.frame(height: 204)
+                        chartView.frame(height: chartHeight)
                     }
                 }
                 .padding(.horizontal, 24)
@@ -165,6 +166,7 @@ struct ReportDetailView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
+        .environment(\.colorScheme, .light)
         .onChange(of: today) { _, day in
             guard selectedDay == nil else { return }
             positionedDay = nil
@@ -597,7 +599,9 @@ struct ReportDetailView: View {
                 let rates = yearlyReport?.months.map { $0?.value(for: metric) } ?? []
                 let months = Array(1...12)
                 let currentMonth = Calendar.current.component(.month, from: today)
-                let upper = max(metric.minimumUpperBound, (rates.compactMap { $0 } + [yearlyReport?.previousAverage(for: metric) ?? 0]).max()?.rounded(.up) ?? 0)
+                let reference = yearlyReport?.previousAverage(for: metric)
+                let maximum = max(rates.compactMap { $0 }.max() ?? 0, reference ?? 0)
+                let upper = reportChartUpperBound(maximum: maximum, minimum: metric.minimumUpperBound)
                 Chart {
                     ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
                         if let rate {
@@ -613,7 +617,7 @@ struct ReportDetailView: View {
                             }
                         }
                     }
-                    if let reference = yearlyReport?.previousAverage(for: metric) {
+                    if let reference {
                         RuleMark(y: .value("前年平均", reference))
                             .foregroundStyle(Color.gray.opacity(0.7))
                             .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
@@ -629,6 +633,7 @@ struct ReportDetailView: View {
                 }
                 .chartYScale(domain: 0...upper)
                 .chartYAxis { AxisMarks(position: .leading) }
+                .reportChartInsets()
             }
         }
     }

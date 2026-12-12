@@ -90,7 +90,7 @@ private struct MeYasumeWidgetView: View {
             HStack(alignment: .top, spacing: 2) {
                 Text("Bl!nk")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.black)
                 Spacer(minLength: 0)
                 Circle()
                     .fill(statusColor)
@@ -109,6 +109,7 @@ private struct MeYasumeWidgetView: View {
 
             Text(entry.state.title)
                 .font(.headline)
+                .foregroundStyle(Color.black)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -127,16 +128,16 @@ private struct MeYasumeWidgetView: View {
             VStack(alignment: .leading, spacing: 7) {
                 Label("Bl!nk", systemImage: "eye")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.black)
 
                 Text(entry.state.title)
                     .font(.title3.bold())
-                    .foregroundStyle(Color(red: 0.16, green: 0.15, blue: 0.22))
+                    .foregroundStyle(Color.black)
                     .lineLimit(2)
 
                 Text(entry.state.message)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.black)
                     .lineLimit(2)
 
                 Spacer(minLength: 0)
@@ -145,7 +146,7 @@ private struct MeYasumeWidgetView: View {
                     Circle().fill(statusColor).frame(width: 7, height: 7)
                     Text(statusLabel)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.black)
                 }
             }
             .padding(.vertical, 4)
