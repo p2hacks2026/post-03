@@ -3,7 +3,7 @@ import SwiftUI
 enum iPhoneTheme {
     static let background = Color(red: 0.96, green: 0.96, blue: 0.97)
     static let cardBackground = Color.white
-    static let accentPurple = Color(red: 0.49, green: 0.37, blue: 0.80)
+    static let accentPurple = AppTheme.reportPurple
     static let softPurple = Color(red: 0.89, green: 0.85, blue: 0.98)
     static let barLightPurple = Color(red: 0.77, green: 0.69, blue: 0.96)
     static let alertPinkBg = Color(red: 0.97, green: 0.84, blue: 0.89)

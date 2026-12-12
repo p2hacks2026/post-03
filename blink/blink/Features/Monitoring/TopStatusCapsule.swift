@@ -495,7 +495,7 @@ private struct TopStatusCapsuleView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(recoveryColor)
 #else
-                Text("青い差が休憩のメリット")
+                Text("2本の線の差が休憩のメリット")
                     .font(.system(size: 8.5, weight: .medium, design: .rounded))
                     .foregroundStyle(recoveryColor.opacity(0.82))
 #endif
@@ -548,7 +548,7 @@ private struct TopStatusCapsuleView: View {
     }
 
     private var recoveryColor: Color {
-        Color(red: 0.42, green: 0.72, blue: 1.0)
+        AppTheme.reportPurple
     }
 
     private func suggestionContent(_ suggestion: BreakSuggestion) -> some View {
