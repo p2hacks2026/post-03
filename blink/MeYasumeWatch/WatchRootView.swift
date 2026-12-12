@@ -153,7 +153,7 @@ struct WatchRootView: View {
     private var idleContent: some View {
         VStack(spacing: 10) {
             WatchMeerkatView(color: meerkatColor, pose: .face)
-                .frame(width: 142, height: 94)
+                .frame(width: 120, height: 80)
                 .accessibilityHidden(true)
 
             if let level = watchSync.fatigueLevel {
@@ -168,19 +168,6 @@ struct WatchRootView: View {
                 .foregroundStyle(WatchPalette.text)
         }
         .padding(.horizontal, 8)
-        #if DEBUG
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .bottomLeading) {
-            workSessionPreviewButton
-                .padding(.leading, 22)
-                .padding(.bottom, 10)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            notificationPreviewMenu
-                .padding(.trailing, 22)
-                .padding(.bottom, 10)
-        }
-        #endif
     }
 
     private func monitoringContent(startedAt: Date, completedTime: TimeInterval) -> some View {
@@ -247,12 +234,6 @@ struct WatchRootView: View {
             }
             .multilineTextAlignment(.center)
             .frame(maxHeight: .infinity)
-
-            notificationPreviewMenu
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.vertical, 6)
-                .padding(.trailing, 12)
-                .offset(y: -8)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 5)
@@ -261,11 +242,11 @@ struct WatchRootView: View {
     private func breakContent(level: BreakSuggestionLevel) -> some View {
         GeometryReader { geometry in
             let size = geometry.size
-            let artworkHeight = size.width * 1.75
+            let artworkHeight = size.width * 1.49
 
             ZStack {
                 WatchMeerkatView(color: meerkatColor, pose: .fullBody)
-                    .frame(width: size.width * 1.34, height: artworkHeight)
+                    .frame(width: size.width * 1.14, height: artworkHeight)
                     .rotationEffect(.degrees(-12))
                     .position(
                         x: size.width * 0.73,
@@ -330,7 +311,7 @@ struct WatchRootView: View {
         VStack(spacing: 10) {
             VStack(spacing: 3) {
                 WatchMeerkatView(color: meerkatColor, pose: .resting)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 56, height: 56)
 
                 Text("ひと休み中")
                     .font(.headline.bold())
