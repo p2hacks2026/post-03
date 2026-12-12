@@ -9,13 +9,16 @@ struct ReportDetailView: View {
     let metric: ReportMetric
     let today: Date
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedPeriod: ReportPeriod = .day
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedDay: Date?
+    @State private var chartMovesForward = false
     @State private var chartScrollPosition: Date
     @State private var positionedDay: Date?
     private let visibleChartSeconds: TimeInterval = 4 * 60 * 60
     @State private var weekPage = 0
+    @State private var weekNavigationRevision = 0
     @GestureState private var weekDrag: CGFloat = 0
     @State private var weekSlide: CGFloat = 0
     @State private var isSlidingWeek = false
@@ -77,7 +80,7 @@ struct ReportDetailView: View {
                 }
 
                 // メイングラフカード
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 20) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(averageLabel)
@@ -103,17 +106,6 @@ struct ReportDetailView: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(chartTitle)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(iPhoneTheme.textPrimary)
-                        if selectedPeriod == .day {
-                            Text(metric == .blink ? "15分ごとの平均 ・ 横にスクロール" : "セッションごとの平均 ・ 横にスクロール")
-                                .font(.caption)
-                                .foregroundStyle(iPhoneTheme.textSecondary)
-                        }
-                    }
-
                     // グラフ本体
                     if selectedPeriod == .month || selectedPeriod == .year {
                         chartView.frame(height: 204)
@@ -122,18 +114,9 @@ struct ReportDetailView: View {
                     } else {
                         chartView.frame(height: 204)
                     }
-
-                    if metric == .work {
-                        Text("作業区間数が記録されているセッションを集計")
-                            .font(.caption2)
-                            .foregroundStyle(iPhoneTheme.textSecondary)
-                    }
-
-                    Text(footnoteText)
-                        .font(.caption2)
-                        .foregroundStyle(iPhoneTheme.textSecondary)
                 }
-                .padding(20)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 26)
                 .iPhoneCard()
 
                 // 下部サマリーカード
@@ -182,9 +165,10 @@ struct ReportDetailView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
-        .onChange(of: displayedDay) { _, day in
-            chartScrollPosition = day
+        .onChange(of: today) { _, day in
+            guard selectedDay == nil else { return }
             positionedDay = nil
+            chartScrollPosition = day
         }
         .task(id: dayLoadDate) {
             guard let day = dayLoadDate else { return }
@@ -366,7 +350,7 @@ struct ReportDetailView: View {
     private var periodNavigation: some View {
         Button(action: returnToCurrentPeriod) {
             Text(periodSubtitle)
-                .contentShape(Rectangle().inset(by: -8))
+                .contentShape(Rectangle().inset(by: -14))
         }
         .buttonStyle(.plain)
         .accessibilityHint("\(currentPeriodLabel)に戻ります")
@@ -425,39 +409,79 @@ struct ReportDetailView: View {
             moveDay(by: offset)
         case .week:
             guard !isSlidingWeek else { return }
-            weekPage = min(0, weekPage + offset)
+            animateChartPage(by: offset) {
+                weekPage = min(0, weekPage + offset)
+                weekNavigationRevision += 1
+            }
         case .month:
-            monthlyReport = nil
-            monthlyStatus = "記録を読み込み中…"
-            monthsBack = max(0, monthsBack - offset)
+            animateChartPage(by: offset) {
+                monthlyReport = nil
+                monthlyStatus = "記録を読み込み中…"
+                monthsBack = max(0, monthsBack - offset)
+            }
         case .year:
-            yearlyReport = nil
-            yearlyStatus = "記録を読み込み中…"
-            yearsBack = max(0, yearsBack - offset)
+            animateChartPage(by: offset) {
+                yearlyReport = nil
+                yearlyStatus = "記録を読み込み中…"
+                yearsBack = max(0, yearsBack - offset)
+            }
         }
     }
 
     private var dayChartDomain: ClosedRange<Date> {
-        let start = displayedDay
-        let end = Calendar.current.date(byAdding: .day, value: 1, to: start)
-            ?? start.addingTimeInterval(24 * 60 * 60)
-        return start...end
+        displayedDay...endOfDay(displayedDay)
     }
 
-    private func moveDay(by offset: Int) {
-        let calendar = Calendar.current
-        guard let next = calendar.date(byAdding: .day, value: offset, to: displayedDay),
-              next <= today else { return }
-        dailyReport = nil
-        dailyMessage = "記録を読み込み中…"
-        selectedDay = next == today ? nil : next
+    private func endOfDay(_ day: Date) -> Date {
+        Calendar.current.date(byAdding: .day, value: 1, to: day)
+            ?? day.addingTimeInterval(24 * 60 * 60)
     }
 
-    private var dayChartPoints: [ReportLineChart.Point] {
-        dayChartPoints(for: dailyReport)
+    private func moveDay(by offset: Int, fromChartEdge: Bool = false) {
+        guard let next = Calendar.current.date(byAdding: .day, value: offset, to: displayedDay),
+              next <= today, next != displayedDay else { return }
+        animateChartPage(by: offset) {
+            dailyReport = nil
+            dailyMessage = "記録を読み込み中…"
+            selectedDay = next == today ? nil : next
+
+            if offset < 0 {
+                chartScrollPosition = max(next, endOfDay(next).addingTimeInterval(-visibleChartSeconds))
+                positionedDay = next
+            } else {
+                chartScrollPosition = next
+                positionedDay = fromChartEdge ? next : nil
+            }
+        }
     }
 
-        /// 瞬きは15分枠を使い、計測の空白をまたぐ箇所で折れ線を分ける。
+    private func animateChartPage(by offset: Int, update: () -> Void) {
+        chartMovesForward = offset > 0
+        withAnimation(reduceMotion ? nil : .easeOut(duration: chartMovesForward ? 0.20 : 0.24)) {
+            update()
+        }
+    }
+
+    private var chartPageTransition: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: chartMovesForward ? .trailing : .leading),
+            removal: .move(edge: chartMovesForward ? .leading : .trailing)
+        )
+    }
+
+    private func slidingChartPage<PageID: Hashable, Content: View>(
+        _ pageID: PageID,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        ZStack {
+            content()
+                .id(pageID)
+                .transition(chartPageTransition)
+        }
+        .clipped()
+    }
+
+    /// 瞬きは15分枠を使い、計測の空白をまたぐ箇所で折れ線を分ける。
     private func dayChartPoints(for report: DailyBlinkReport?) -> [ReportLineChart.Point] {
         if metric != .blink {
             return report?.metrics.samples(for: metric).map {
@@ -549,61 +573,84 @@ struct ReportDetailView: View {
     private var chartView: some View {
         switch selectedPeriod {
         case .day:
-            ReportLineChart(points: dayChartPoints, domain: dayChartDomain,
-                            visibleSeconds: visibleChartSeconds, scrollPosition: $chartScrollPosition,
-                            unit: metric.unit, minimumUpperBound: metric.minimumUpperBound,
-                            reference: metric == .blink ? (label: "通知目安", value: 10) : nil)
+            dayChartPage
 
         case .week:
-            weekPager
+            slidingChartPage(weekNavigationRevision) {
+                weekPager
+            }
 
         case .month:
-            if let month = displayedMonth {
-                let calendar = Calendar.current
-                let mondays = (0..<monthDayCount).map { weekDate($0, from: month.start) }
-                    .filter { calendar.component(.weekday, from: $0) == 2 }
-                periodChart(report: monthlyReport, range: month.start..<month.end, reference: previousMonthAverage,
-                            axisDates: mondays, cornerRadius: 3, referenceLabel: "前月平均",
-                            barWidth: .fixed(5))
+            slidingChartPage(monthsBack) {
+                if let month = displayedMonth {
+                    let calendar = Calendar.current
+                    let mondays = (0..<monthDayCount).map { weekDate($0, from: month.start) }
+                        .filter { calendar.component(.weekday, from: $0) == 2 }
+                    periodChart(report: monthlyReport, range: month.start..<month.end, reference: previousMonthAverage,
+                                axisDates: mondays, cornerRadius: 3, referenceLabel: "前月平均",
+                                barWidth: .fixed(5))
+                }
             }
 
         case .year:
-            let rates = yearlyReport?.months.map { $0?.value(for: metric) } ?? []
-            let months = Array(1...12)
-            let currentMonth = Calendar.current.component(.month, from: today)
-            let upper = max(metric.minimumUpperBound, (rates.compactMap { $0 } + [yearlyReport?.previousAverage(for: metric) ?? 0]).max()?.rounded(.up) ?? 0)
-            Chart {
-                ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
-                    if let rate {
-                        let color = yearsBack == 0 && index + 1 == currentMonth
-                            ? iPhoneTheme.accentPurple : iPhoneTheme.barLightPurple
-                        if rate == 0 {
-                            PointMark(x: .value("月", index + 1), y: .value(metric.unit, rate))
-                                .foregroundStyle(color)
-                        } else {
-                            BarMark(x: .value("月", index + 1), y: .value(metric.unit, rate))
-                                .foregroundStyle(color)
-                                .cornerRadius(6)
+            slidingChartPage(yearsBack) {
+                let rates = yearlyReport?.months.map { $0?.value(for: metric) } ?? []
+                let months = Array(1...12)
+                let currentMonth = Calendar.current.component(.month, from: today)
+                let upper = max(metric.minimumUpperBound, (rates.compactMap { $0 } + [yearlyReport?.previousAverage(for: metric) ?? 0]).max()?.rounded(.up) ?? 0)
+                Chart {
+                    ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
+                        if let rate {
+                            let color = yearsBack == 0 && index + 1 == currentMonth
+                                ? iPhoneTheme.accentPurple : iPhoneTheme.barLightPurple
+                            if rate == 0 {
+                                PointMark(x: .value("月", index + 1), y: .value(metric.unit, rate))
+                                    .foregroundStyle(color)
+                            } else {
+                                BarMark(x: .value("月", index + 1), y: .value(metric.unit, rate))
+                                    .foregroundStyle(color)
+                                    .cornerRadius(6)
+                            }
+                        }
+                    }
+                    if let reference = yearlyReport?.previousAverage(for: metric) {
+                        RuleMark(y: .value("前年平均", reference))
+                            .foregroundStyle(Color.gray.opacity(0.7))
+                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                    }
+                }
+                .chartXScale(domain: 0.5...12.5)
+                .chartXAxis {
+                    AxisMarks(values: months) { axis in
+                        if let month = axis.as(Int.self) {
+                            AxisValueLabel { Text("\(month)月") }
                         }
                     }
                 }
-                if let reference = yearlyReport?.previousAverage(for: metric) {
-                    RuleMark(y: .value("前年平均", reference))
-                        .foregroundStyle(Color.gray.opacity(0.7))
-                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                }
+                .chartYScale(domain: 0...upper)
+                .chartYAxis { AxisMarks(position: .leading) }
             }
-            .chartXScale(domain: 0.5...12.5)
-            .chartXAxis {
-                AxisMarks(values: months) { axis in
-                    if let month = axis.as(Int.self) {
-                        AxisValueLabel { Text("\(month)月") }
-                    }
-                }
-            }
-            .chartYScale(domain: 0...upper)
-            .chartYAxis { AxisMarks(position: .leading) }
         }
+    }
+
+    private var dayChartPage: some View {
+        let day = displayedDay
+        return slidingChartPage(day) {
+            ReportLineChart(
+                points: dayChartPoints(for: dailyReport),
+                domain: dayChartDomain,
+                visibleSeconds: visibleChartSeconds,
+                scrollPosition: chartScrollPosition,
+                onSwipePastDayEdge: { offset in
+                    guard displayedDay == day else { return }
+                    moveDay(by: offset, fromChartEdge: true)
+                },
+                unit: metric.unit,
+                minimumUpperBound: metric.minimumUpperBound,
+                reference: metric == .blink ? (label: "通知目安", value: 10) : nil
+            )
+        }
+        .accessibilityAction(named: Text("前日に戻る")) { moveDay(by: -1, fromChartEdge: true) }
     }
 
     private var weekPager: some View {
@@ -746,23 +793,6 @@ struct ReportDetailView: View {
         case .week: return "前の7日間 " + rateText(previousWeekAverage) + " " + metric.unit
         case .month: return "前月 " + rateText(previousMonthAverage) + " " + metric.unit
         case .year: return "前年 " + rateText(yearlyReport?.previousAverage(for: metric)) + " " + metric.unit
-        }
-    }
-
-    private var chartTitle: String {
-        switch selectedPeriod {
-        case .day: return "時間ごとの推移"
-        case .week, .month: return "日ごとの平均"
-        case .year: return "月ごとの平均"
-        }
-    }
-
-    private var footnoteText: String {
-        switch selectedPeriod {
-        case .day: return metric == .blink ? "点線：通知の目安（暫定）" : ""
-        case .week: return previousWeekAverage == nil ? "左右にスライドして週を移動" : "点線：前の7日間の平均 ・ 左右にスライド"
-        case .month: return previousMonthAverage == nil ? "" : "点線：前月の平均"
-        case .year: return yearlyReport?.previousAverage(for: metric) == nil ? "" : "点線：前年の平均"
         }
     }
 
