@@ -46,6 +46,8 @@ final class MacRestNotificationCoordinator {
     private var ownsOverlay = false
 
     private let snoozesBeforeUrgentLevel = 3
+    private let snoozeDuration: TimeInterval = 3 * 60
+    private let idleThresholdSeconds = 60
 
     init(
         measurement: MeasurementController,
@@ -135,7 +137,7 @@ final class MacRestNotificationCoordinator {
     private func evaluateAutomaticPrompt(mode: Mode) -> Prompt? {
         guard measurement.canEvaluateAutomaticNotifications,
               let fatigueLevel = measurement.fatigueLevel else { return nil }
-        let isIdle = measurement.secondsSinceLastInput >= 20
+        let isIdle = measurement.secondsSinceLastInput >= idleThresholdSeconds
         if !isIdle && !measurement.hasDetectedInputSinceStart { return nil }
 
         switch (isIdle, fatigueLevel, mode) {
@@ -158,7 +160,7 @@ final class MacRestNotificationCoordinator {
 
     private func isInBreakCooldown(at now: Date, mode: Mode) -> Bool {
         guard let duration = measurement.lastBreakDuration, duration >= 20 else { return false }
-        let elapsed = TimeInterval(max(0, measurement.secondsSinceLastBreak))
+        let elapsed = TimeInterval(max(0, measurement.secondsSinceMicroBreak))
         if duration < 10 * 60 { return elapsed < 20 * 60 }
         guard elapsed < 60 * 60 else { return false }
         if elapsed < 20 * 60 { return true }
@@ -168,7 +170,7 @@ final class MacRestNotificationCoordinator {
 
     private func didFatigueRiseBy20DuringExceptionWindow(at now: Date) -> Bool {
         guard measurement.lastBreakDuration != nil else { return false }
-        let resumeAt = now.addingTimeInterval(-TimeInterval(max(0, measurement.secondsSinceLastBreak)))
+        let resumeAt = now.addingTimeInterval(-TimeInterval(max(0, measurement.secondsSinceMicroBreak)))
         let windowStart = resumeAt.addingTimeInterval(20 * 60)
         let windowEnd = resumeAt.addingTimeInterval(30 * 60)
         guard now >= windowEnd,
@@ -233,7 +235,7 @@ final class MacRestNotificationCoordinator {
         clearActivePrompt()
         pendingPrompt = nil
         snoozeCount += 1
-        snoozeUntil = .now.addingTimeInterval(30)
+        snoozeUntil = .now.addingTimeInterval(snoozeDuration)
         overlay.dismiss()
     }
 
