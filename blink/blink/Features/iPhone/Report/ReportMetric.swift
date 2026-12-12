@@ -2,7 +2,7 @@ import FirebaseFirestore
 import Foundation
 
 /// 詳細画面で使う指標名・単位・桁数と、集計結果から表示値を取り出す処理。
-enum ReportMetric {
+enum ReportMetric: Hashable {
     case blink, proximity, work
 
     var title: String {

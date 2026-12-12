@@ -71,6 +71,9 @@ struct NotificationDemoView: View {
     @State private var recordingError: String?
 
     private let snoozesBeforeUrgentLevel = 3
+    private let snoozeDuration: TimeInterval = 3 * 60
+    // 入力停止だけでは画面を読んでいる・考えている状態を区別できないため、短い空白を停止扱いしにくい60秒を採用。
+    private let idleThresholdSeconds = 60
     private var mode: DemoNotificationMode {
         DemoNotificationMode(rawValue: savedNotificationPersonality) ?? .balanced
     }
@@ -208,8 +211,8 @@ struct NotificationDemoView: View {
         guard canEvaluateAutomaticNotifications,
               let fatigueLevel,
               let fatigue = DemoFatigue(rawValue: fatigueLevel) else { return nil }
-        let isIdle = secondsSinceLastInput >= 20
-        // 開始・再開直後は「操作中」の通知を出さず、20秒の停止判定か実入力を待つ。
+        let isIdle = secondsSinceLastInput >= idleThresholdSeconds
+        // 開始・再開直後は「操作中」の通知を出さず、60秒の入力停止判定か実入力を待つ。
         if !isIdle && !hasDetectedInputSinceStart { return nil }
         switch (isIdle, fatigue, mode) {
         case (_, .low, _):
@@ -303,7 +306,7 @@ struct NotificationDemoView: View {
         activeNotificationRecordID = nil
         pendingPrompt = nil
         snoozeCount += 1
-        snoozeUntil = .now.addingTimeInterval(30)
+        snoozeUntil = .now.addingTimeInterval(snoozeDuration)
         dismissLinkedMeerkat()
     }
 

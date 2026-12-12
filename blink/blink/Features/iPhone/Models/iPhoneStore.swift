@@ -31,7 +31,6 @@ struct MetricPoint: Identifiable {
 final class iPhoneStore: ObservableObject {
     // MARK: - ホーム画面用データ
     @Published var userName: String = "さくら"
-    @Published var isPCConnected: Bool = true
     @Published var currentStatusText: String = "休憩中"
 
     // 前回比

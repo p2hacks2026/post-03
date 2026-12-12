@@ -18,10 +18,14 @@ import AppKit
     #endif
 
     init() {
-        configureFirebase()
-        MeerkatColorStore.shared.start()
-        NotificationPersonalizationSettingsStore.shared.start()
-    }
+    configureFirebase()
+    MeerkatColorStore.shared.start()
+    NotificationPersonalizationSettingsStore.shared.start()
+
+    #if os(iOS) || os(macOS)
+    MacConnectionStatus.shared.start()
+    #endif
+}
 
     var body: some Scene {
         #if os(macOS)

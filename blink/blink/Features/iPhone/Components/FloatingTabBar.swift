@@ -41,6 +41,7 @@ struct FloatingTabBar: View {
                               abs(value.translation.width) > abs(value.translation.height) else { return }
                         let destination = (selectedOffset + value.translation.width) / tabStride
                         let index = Int(min(max(destination.rounded(), 0), CGFloat(tabs.count - 1)))
+                        guard index != selectedIndex else { return }
                         selectedTab = tabs[index]
                     }
             )
@@ -97,13 +98,16 @@ struct FloatingTabBar: View {
     }
 }
 
-private struct LiquidGlassBarBackground: ViewModifier {
+struct LiquidGlassBarBackground: ViewModifier {
+    var tint: Color? = nil
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.regular, in: .capsule)
+                .glassEffect(tint.map { .regular.tint($0) } ?? .regular, in: .capsule)
         } else {
             content
+                .background(tint ?? .clear, in: Capsule())
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(
                     Capsule()

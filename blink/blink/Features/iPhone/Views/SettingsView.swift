@@ -3,11 +3,11 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @ObservedObject var history: SessionHistory
+    let isMacConnected: Bool
     @Binding var selectedTab: iPhoneTab
     @State private var isMeerkatPickerPresented = false
     @State private var isPersonalizationInfoPresented = false
     @State private var guideDevice: SettingsDevice?
-    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     #if os(iOS)
     @State private var isNotificationExpanded = false
     @State private var isPersonalizationExpanded = false
@@ -55,22 +55,9 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(iPhoneTheme.textSecondary)
                     .padding(.leading, 4)
-
-                #if DEBUG
-                Button {
-                    hasCompletedOnboarding = false
-                } label: {
-                    Label("オンボーディングを再表示", systemImage: "sparkles")
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                }
-                .buttonStyle(.bordered)
-                .tint(iPhoneTheme.accentPurple)
-                #endif
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 20)
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
@@ -109,7 +96,10 @@ struct SettingsView: View {
                     Image(systemName: "chevron.left")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(iPhoneTheme.textSecondary)
+                        .frame(minWidth: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("ホームに戻る")
                 Spacer()
             }
@@ -239,13 +229,7 @@ struct SettingsView: View {
     #endif
 
     private var macStatus: DeviceStatus {
-        switch history.state {
-        case .loading: .checking
-        case .signedOut: .guide("未連携")
-        case .empty: .guide("未同期")
-        case .failed: .guide("確認できません")
-        case .loaded: .confirmed("同期済み")
-        }
+        isMacConnected ? .confirmed("接続中") : .guide("未接続")
     }
 
     private var isGuidePresented: Binding<Bool> {
