@@ -376,7 +376,7 @@ struct ReportDetailView: View {
                     .fixedSize()
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .modifier(LiquidGlassBarBackground(tint: iPhoneTheme.softPurple.opacity(0.55)))
+                    .background(iPhoneTheme.cardBackground, in: Capsule())
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
