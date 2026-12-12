@@ -571,19 +571,10 @@ private struct LivingMeerkatView: View {
             let breath = reduceMotion ? 0 : sin(time * breathSpeed)
             let secondary = reduceMotion ? 0 : sin(time * secondarySpeed + 0.8)
 
-            OnboardingMeerkatRig(
-                color: meerkatColor.selection,
-                pose: pose,
-                blinking: blinking,
-                breath: breath,
-                secondaryMotion: secondary,
-                celebrates: celebrates,
-                mood: mood,
-                reduceMotion: reduceMotion
-            )
+            MeerkatStaticView(color: meerkatColor.selection, pose: pose)
             .scaleEffect(
                 x: 1 - breath * 0.004,
-                y: 1 + breath * 0.009,
+                y: 1 + breath * 0.009 - (blinking && !reduceMotion ? 0.03 : 0),
                 anchor: .bottom
             )
             .offset(
@@ -610,165 +601,6 @@ private struct LivingMeerkatView: View {
     }
 }
 
-private struct OnboardingMeerkatRig: View {
-    let color: MeerkatColor
-    let pose: MeerkatPose
-    let blinking: Bool
-    let breath: Double
-    let secondaryMotion: Double
-    let celebrates: Bool
-    let mood: OnboardingMeerkatMood
-    let reduceMotion: Bool
-
-    private let canvas = CGSize(width: 500, height: 650)
-    private var isStanding: Bool { pose == .sign || pose == .angry }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let scale = min(proxy.size.width / canvas.width, proxy.size.height / canvas.height)
-
-            ZStack(alignment: .topLeading) {
-                rig(crouched: true)
-                    .opacity(isStanding ? 0 : 1)
-                    .scaleEffect(y: isStanding ? 0.97 : 1, anchor: .bottom)
-
-                rig(crouched: false)
-                    .opacity(isStanding ? 1 : 0)
-                    .scaleEffect(y: isStanding ? 1 : 0.97, anchor: .bottom)
-            }
-            .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
-            .scaleEffect(scale, anchor: .topLeading)
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            .animation(.smooth(duration: 0.48), value: isStanding)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-    }
-
-    private func rig(crouched: Bool) -> some View {
-        let geometry = crouched ? PartGeometry.crouched : PartGeometry.all
-        let tailAmplitude = mood == .happy ? 3.2 : (celebrates ? 10 : 5.5)
-        let tailAngle = reduceMotion ? 0 : secondaryMotion * tailAmplitude
-        let moodTilt = mood == .curious ? -6.5 : 0
-        let headAmplitude = mood == .happy ? 1.8 : (celebrates ? 3.2 : 1.35)
-        let headAngle = reduceMotion ? moodTilt : moodTilt + secondaryMotion * headAmplitude
-        let headLag = reduceMotion ? 0 : sin(secondaryMotion * .pi / 2) * 2.2
-
-        return ZStack(alignment: .topLeading) {
-            part(.tail, geometry: geometry, crouched: crouched)
-                .rotationEffect(
-                    .degrees(tailAngle),
-                    anchor: pivot(for: .tail, in: geometry)
-                )
-
-            part(.body, geometry: geometry, crouched: crouched)
-                .scaleEffect(x: 1 - breath * 0.003, y: 1 + breath * 0.006, anchor: .bottom)
-
-            part(.footL, geometry: geometry, crouched: crouched)
-            part(.footR, geometry: geometry, crouched: crouched)
-
-            head(geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(headAngle), anchor: crouched ? UnitPoint(x: 0.40, y: 0.58) : UnitPoint(x: 0.5, y: 0.31))
-                .offset(x: headLag, y: -breath * 1.4)
-
-            part(.armL, geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(mood == .happy ? 0 : (celebrates ? -secondaryMotion * 4 : 0)), anchor: pivot(for: .armL, in: geometry))
-            part(.armR, geometry: geometry, crouched: crouched)
-                .rotationEffect(.degrees(mood == .happy ? 0 : (celebrates ? secondaryMotion * 7 : 0)), anchor: pivot(for: .armR, in: geometry))
-
-            if !crouched && pose == .sign { sign }
-            if !crouched && pose == .angry {
-                Image("anger_mark")
-                    .resizable()
-                    .frame(width: 68, height: 68)
-                    .position(x: 390, y: 76)
-                    .offset(y: secondaryMotion * 3)
-            }
-        }
-        .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
-    }
-
-    private func head(geometry: [MeerkatPart: PartGeometry], crouched: Bool) -> some View {
-        ZStack(alignment: .topLeading) {
-            part(.headBase, geometry: geometry, crouched: crouched)
-            if blinking {
-                if crouched {
-                    part(.eyesBlink, geometry: geometry, crouched: false)
-                } else {
-                    part(.eyesBlink, geometry: geometry, crouched: false)
-                }
-            } else {
-                part(.eyesOpen, geometry: geometry, crouched: crouched)
-            }
-
-            if !crouched && pose == .sign {
-                Image("brows_mild")
-                    .resizable()
-                    .frame(width: 252, height: 164)
-                    .position(x: 250, y: 122)
-            } else if !crouched && pose == .angry {
-                Image("brows_angry")
-                    .resizable()
-                    .frame(width: 252, height: 164)
-                    .position(x: 250, y: 122)
-            }
-        }
-        .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
-    }
-
-    private func part(
-        _ part: MeerkatPart,
-        geometry: [MeerkatPart: PartGeometry],
-        crouched: Bool
-    ) -> some View {
-        let placement = geometry[part]!
-        return Image(color.assetName(for: part, crouched: crouched))
-            .resizable()
-            .frame(width: placement.size.width, height: placement.size.height)
-            .position(
-                x: placement.origin.x + placement.size.width / 2,
-                y: placement.origin.y + placement.size.height / 2
-            )
-    }
-
-    private func pivot(
-        for part: MeerkatPart,
-        in geometry: [MeerkatPart: PartGeometry]
-    ) -> UnitPoint {
-        let placement = geometry[part]!
-        return UnitPoint(
-            x: placement.pivot.x / placement.size.width,
-            y: placement.pivot.y / placement.size.height
-        )
-    }
-
-    private var sign: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.white)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(iPhoneTheme.accentPink, lineWidth: 5)
-                }
-            Text("!")
-                .font(.system(size: 82, weight: .black, design: .rounded))
-                .foregroundStyle(iPhoneTheme.accentPink)
-        }
-        .frame(width: 108, height: 109)
-        .rotationEffect(.degrees(secondaryMotion * 2.5), anchor: .bottom)
-        .position(x: 390, y: 140)
-    }
-
-    private var accessibilityLabel: String {
-        switch pose {
-        case .seated, .gentle: "休憩を提案するミーアキャット"
-        case .sign: "休憩を勧める看板を持ったミーアキャット"
-        case .angry: "今すぐ休憩してほしいミーアキャット"
-        case .resting: "休憩中のミーアキャット"
-        }
-    }
-}
-
 private struct PeekingMeerkatView: View {
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -782,16 +614,8 @@ private struct PeekingMeerkatView: View {
             let breath = reduceMotion ? 0 : sin(time * 2.1)
 
             ZStack(alignment: .leading) {
-                OnboardingMeerkatRig(
-                    color: meerkatColor.selection,
-                    pose: .gentle,
-                    blinking: time.truncatingRemainder(dividingBy: 3.4) > 3.18,
-                    breath: breath,
-                    secondaryMotion: sway,
-                    celebrates: false,
-                    mood: .calm,
-                    reduceMotion: reduceMotion
-                )
+                MeerkatStaticView(color: meerkatColor.selection, pose: .gentle)
+                .scaleEffect(x: 1, y: 1 + breath * 0.01, anchor: .bottom)
                 .frame(width: 250, height: 325)
                 .frame(width: 250, height: 205, alignment: .top)
                 .clipped()

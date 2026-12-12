@@ -8,6 +8,11 @@ struct HomeView: View {
     let isMacConnected: Bool
     let isSelected: Bool
     let showReport: () -> Void
+    #if os(iOS)
+    @State private var shareCard: RecordCardShareActivity.Card?
+    @State private var isPreparingShare = false
+    @State private var shareFailed = false
+    #endif
 
     var body: some View {
         ScrollView {
@@ -42,6 +47,29 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 28)
                 .iPhoneCard(backgroundColor: iPhoneTheme.softPurple.opacity(0.55), cornerRadius: 24)
+                #if os(iOS)
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
+                        Task { await prepareShareCard() }
+                    } label: {
+                        Group {
+                            if isPreparingShare {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 14, weight: .medium))
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(iPhoneTheme.textSecondary)
+                    .disabled(isPreparingShare)
+                    .accessibilityLabel("今日の記録をシェア")
+                    .padding(12)
+                }
+                #endif
 
                 #if os(iOS)
                 HomeSessionCards(history: history, showReport: showReport)
@@ -51,12 +79,33 @@ struct HomeView: View {
             .padding(.top, 24)
             .padding(.bottom, 100)
         }
+        #if os(iOS)
+        .sheet(item: $shareCard) { card in
+            RecordCardShareActivity(card: card)
+        }
+        .alert("画像を作成できませんでした", isPresented: $shareFailed) {
+            Button("OK", role: .cancel) {}
+        }
+        #endif
     }
+
+    #if os(iOS)
+    @MainActor
+    private func prepareShareCard() async {
+        guard !isPreparingShare else { return }
+        isPreparingShare = true
+        defer { isPreparingShare = false }
+
+        let card = await RecordCardShareActivity.makeCard(day: today, color: meerkatColor.selection)
+        shareCard = card
+        shareFailed = card == nil
+    }
+    #endif
 }
 
 private struct HomeMeerkatView: View {
     private enum Motion: Equatable {
-        case blink, tilt, tail, closeUp
+        case blink, tilt, sway, closeUp
         case petLean, petNod
 
         static let petReactions: [Self] = [.petLean, .petNod]
@@ -74,9 +123,9 @@ private struct HomeMeerkatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var requestedMotion: Motion?
     @State private var isBlinking = false
-    @State private var headTilt = 0.0
-    @State private var tailSwing = 0.0
-    @State private var headDip: CGFloat = 0
+    @State private var leanAngle = 0.0
+    @State private var swayAngle = 0.0
+    @State private var nodOffset: CGFloat = 0
     @State private var nextPetReaction = 0
     @State private var closeUpScale = 1.0
 
@@ -87,16 +136,12 @@ private struct HomeMeerkatView: View {
             requestedMotion: requestedMotion
         )
 
-        MeerkatStaticView(
-            color: color,
-            pose: .seated,
-            isBlinking: isBlinking,
-            headTilt: headTilt,
-            tailSwing: tailSwing,
-            headDip: headDip
-        )
-        .frame(width: 150, height: 195)
-        .scaleEffect(closeUpScale, anchor: UnitPoint(x: 0.40, y: 0.54))
+        MeerkatStaticView(color: color, pose: .seated)
+            .frame(width: 150, height: 195)
+            .scaleEffect(x: 1, y: isBlinking ? 0.97 : 1, anchor: .bottom)
+            .rotationEffect(.degrees(leanAngle + swayAngle * 0.25), anchor: .bottom)
+            .offset(y: nodOffset)
+            .scaleEffect(closeUpScale, anchor: .center)
         .contentShape(Rectangle())
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
@@ -112,9 +157,9 @@ private struct HomeMeerkatView: View {
         .accessibilityAction(named: Text("なでる")) { pet() }
         .task(id: playback) {
             isBlinking = false
-            headTilt = 0
-            tailSwing = 0
-            headDip = 0
+            leanAngle = 0
+            swayAngle = 0
+            nodOffset = 0
             closeUpScale = 1
             guard playback.isActive else {
                 requestedMotion = nil
@@ -149,7 +194,7 @@ private struct HomeMeerkatView: View {
                 nextCloseUp = clock.now + .seconds(Int.random(in: 45...70))
                 nextBlink = clock.now + .milliseconds(Int.random(in: 1_600...2_600))
             } else if now >= nextGesture {
-                try await play(Bool.random() ? .tilt : .tail)
+                try await play(Bool.random() ? .tilt : .sway)
                 nextGesture = clock.now + .seconds(Int.random(in: 14...22))
             } else if now >= nextBlink {
                 try await play(.blink)
@@ -179,13 +224,13 @@ private struct HomeMeerkatView: View {
                 isBlinking = false
             }
         case .tilt:
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { headTilt = -12 }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { leanAngle = -12 }
             try await Task.sleep(for: .milliseconds(650))
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { headTilt = 0 }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { leanAngle = 0 }
             try await Task.sleep(for: .milliseconds(320))
-        case .tail:
+        case .sway:
             for angle in [-14.0, 9.0, -8.0, 0.0] {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { tailSwing = angle }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { swayAngle = angle }
                 try await Task.sleep(for: .milliseconds(160))
             }
         case .closeUp:
@@ -199,29 +244,29 @@ private struct HomeMeerkatView: View {
         case .petLean:
             isBlinking = true
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
-                headTilt = 9
-                tailSwing = -9
+                leanAngle = 9
+                swayAngle = -9
             }
             try await Task.sleep(for: .milliseconds(250))
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                tailSwing = 6
+                swayAngle = 6
             }
             try await Task.sleep(for: .milliseconds(380))
             isBlinking = false
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
-                headTilt = 0
-                tailSwing = 0
+                leanAngle = 0
+                swayAngle = 0
             }
             try await Task.sleep(for: .milliseconds(280))
         case .petNod:
             isBlinking = true
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                headDip = 24
+                nodOffset = 9
             }
             try await Task.sleep(for: .milliseconds(320))
             isBlinking = false
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
-                headDip = 0
+                nodOffset = 0
             }
             try await Task.sleep(for: .milliseconds(280))
         }
