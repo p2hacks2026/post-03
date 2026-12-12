@@ -19,6 +19,14 @@ nonisolated enum MeerkatColor: String, CaseIterable, Identifiable, Codable, Send
     func assetName(_ part: String, crouched: Bool) -> String {
         crouched ? "\(rawValue)_crouch_\(part)" : "\(rawValue)_\(part)"
     }
+
+    func softAssetName(level: Int) -> String {
+        "soft_meerkat_\(rawValue)_level_\(min(3, max(1, level)))"
+    }
+
+    var softFaceAssetName: String {
+        "soft_meerkat_\(rawValue)_face"
+    }
 }
 
 nonisolated enum MeerkatColorPreference {

@@ -239,7 +239,7 @@ private struct TopStatusCapsuleView: View {
     private var compactContent: some View {
         HStack(spacing: 7) {
             MeerkatFaceView(color: meerkatColor.selection)
-                .frame(width: 24, height: 19)
+                .frame(width: 21, height: 16)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
             // 中央のカメラ／ノッチ部分には情報を置かない。
@@ -283,7 +283,7 @@ private struct TopStatusCapsuleView: View {
         return HStack(spacing: 16) {
             HStack(spacing: 10) {
                 MeerkatFaceView(color: meerkatColor.selection)
-                    .frame(width: 44, height: 33)
+                    .frame(width: 32, height: 24)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("休憩の効果")
@@ -351,8 +351,8 @@ private struct TopStatusCapsuleView: View {
         VStack(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 MeerkatFaceView(color: meerkatColor.selection)
-                    .frame(width: 48, height: 36)
-                    .padding(3)
+                    .frame(width: 34, height: 25)
+                    .padding(2)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -555,7 +555,7 @@ private struct TopStatusCapsuleView: View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 10) {
                 MeerkatFaceView(color: meerkatColor.selection)
-                    .frame(width: 42, height: 31)
+                    .frame(width: 30, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.category.title)
                         .font(.system(size: 11, weight: .semibold, design: .rounded))

@@ -10,22 +10,23 @@ struct MeerkatStaticView: View {
         GeometryReader { proxy in
             let scale = min(proxy.size.width / canvas.width, proxy.size.height / canvas.height)
             ZStack(alignment: .topLeading) {
-                if pose == .sign || pose == .angry {
-                    rig(crouched: false)
-                    if pose == .sign { sign }
-                    if pose == .angry {
-                        Image("anger_mark", bundle: .main).resizable()
-                            .frame(width: 68, height: 68).position(x: 390, y: 76)
-                    }
-                } else {
-                    rig(crouched: true)
-                }
+                Image(color.softAssetName(level: displayLevel), bundle: .main)
+                    .resizable().scaledToFit()
+                    .frame(width: canvas.width, height: canvas.height, alignment: .bottom)
             }
             .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
         .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var displayLevel: Int {
+        switch pose {
+        case .seated, .gentle, .resting: 1
+        case .sign: 2
+        case .angry: 3
+        }
     }
 
     private func rig(crouched: Bool) -> some View {
@@ -84,17 +85,12 @@ struct MeerkatFaceView: View {
     let color: MeerkatColor
 
     var body: some View {
-        let head = PartGeometry.all[.headBase]!.size
-        let eyes = PartGeometry.all[.eyesOpen]!.size
-
-        Image(color.assetName(for: .headBase, crouched: false), bundle: .main)
-            .resizable()
-            .aspectRatio(head.width / head.height, contentMode: .fit)
-            .overlay {
-                Image(color.assetName(for: .eyesOpen, crouched: false), bundle: .main)
-                    .resizable()
-                    .scaleEffect(x: eyes.width / head.width, y: eyes.height / head.height)
-            }
-            .accessibilityLabel("ミーアキャット")
+        GeometryReader { proxy in
+            Image(color.softFaceAssetName, bundle: .main)
+                .resizable()
+                .scaledToFit()
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+        }
+        .accessibilityLabel("ミーアキャット")
     }
 }
