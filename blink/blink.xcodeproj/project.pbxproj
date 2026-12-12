@@ -385,6 +385,8 @@
 		1B061757C47D854B4858B85F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=watchos*]" = MeYasumeWatch/MeYasumeWatch.entitlements;
+				WATCH_APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
@@ -508,6 +510,8 @@
 		A1A8B323EB080A83EBC9BDAA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=watchos*]" = MeYasumeWatch/MeYasumeWatch.entitlements;
+				WATCH_APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
