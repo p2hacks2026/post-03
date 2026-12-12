@@ -8,6 +8,7 @@ struct FloatingTabBar: View {
     private let tabs: [iPhoneTab] = [.home, .report, .settings]
     private let tabSpacing: CGFloat = 4
     private let tabHeight: CGFloat = 52
+    private let tabForeground = Color(red: 25.0 / 255, green: 22.0 / 255, blue: 37.0 / 255)
 
     var body: some View {
         GeometryReader { geometry in
@@ -18,7 +19,7 @@ struct FloatingTabBar: View {
 
             HStack(spacing: tabSpacing) {
                 tabItem(tab: .home, title: "ホーム", systemImage: "house")
-                tabItem(tab: .report, title: "レポート", systemImage: "doc.text.magnifyingglass")
+                tabItem(tab: .report, title: "レポート", systemImage: "doc.text")
                 tabItem(tab: .settings, title: "設定", systemImage: "gearshape")
             }
             .background(alignment: .leading) {
@@ -49,7 +50,11 @@ struct FloatingTabBar: View {
         .frame(height: tabHeight)
         .padding(.vertical, 8)
         .padding(.horizontal, 8)
-        .modifier(LiquidGlassBarBackground())
+        .background {
+            Capsule()
+                .fill(.white)
+                .shadow(color: .black.opacity(0.10), radius: 18, y: 8)
+        }
         .padding(.horizontal, 24)
         .padding(.bottom, 4)
     }
@@ -83,12 +88,13 @@ struct FloatingTabBar: View {
             selectedTab = tab
         } label: {
             VStack(spacing: 4) {
-                Image(systemName: systemImage)
+                Image(systemName: isSelected ? "\(systemImage).fill" : systemImage)
+                    .symbolRenderingMode(.monochrome)
                     .font(.system(size: 20, weight: .medium))
                 Text(title)
                     .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
             }
-            .foregroundStyle(isSelected ? iPhoneTheme.accentPink : iPhoneTheme.textSecondary)
+            .foregroundStyle(tabForeground)
             .frame(maxWidth: .infinity)
             .frame(height: tabHeight)
             .contentShape(Rectangle())

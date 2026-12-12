@@ -55,175 +55,104 @@ struct HomeView: View {
 }
 
 private struct HomeMeerkatView: View {
-    private enum Motion: Equatable {
-        case blink, tilt, tail, closeUp
-        case petLean, petNod
-
-        static let petReactions: [Self] = [.petLean, .petNod]
-    }
-
     private struct Playback: Equatable {
-        let isActive: Bool
-        let reduceMotion: Bool
-        let requestedMotion: Motion?
+        let canNod: Bool
+        let requestID: UUID?
     }
 
     let color: MeerkatColor
     let isSelected: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var requestedMotion: Motion?
-    @State private var isBlinking = false
-    @State private var headTilt = 0.0
-    @State private var tailSwing = 0.0
+    @State private var nodRequestID: UUID?
     @State private var headDip: CGFloat = 0
-    @State private var nextPetReaction = 0
-    @State private var closeUpScale = 1.0
+
+    private var canNod: Bool { isSelected && scenePhase == .active && !reduceMotion }
 
     var body: some View {
-        let playback = Playback(
-            isActive: isSelected && scenePhase == .active,
-            reduceMotion: reduceMotion,
-            requestedMotion: requestedMotion
-        )
+        let playback = Playback(canNod: canNod, requestID: nodRequestID)
 
-        MeerkatStaticView(
-            color: color,
-            pose: .seated,
-            isBlinking: isBlinking,
-            headTilt: headTilt,
-            tailSwing: tailSwing,
+        HomeMeerkatArtwork(
+            image: Image(color.softAssetName(level: 1), bundle: .main),
             headDip: headDip
         )
-        .frame(width: 150, height: 195)
-        .scaleEffect(closeUpScale, anchor: UnitPoint(x: 0.40, y: 0.54))
+        .aspectRatio(1, contentMode: .fit)
+        .frame(width: 150, height: 195, alignment: .bottom)
         .contentShape(Rectangle())
         .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onEnded { gesture in
-                    guard hypot(gesture.translation.width, gesture.translation.height) <= 40 else { return }
-                    pet()
-                }
+            TapGesture().onEnded { requestNod() }
         )
         .frame(maxWidth: .infinity)
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("ミーアキャット")
-        .accessibilityAction(named: Text("なでる")) { pet() }
+        .accessibilityAction(named: Text("なでる")) { requestNod() }
         .task(id: playback) {
-            isBlinking = false
-            headTilt = 0
-            tailSwing = 0
-            headDip = 0
-            closeUpScale = 1
-            guard playback.isActive else {
-                requestedMotion = nil
+            guard playback.canNod else {
+                headDip = 0
+                nodRequestID = nil
                 return
             }
-            do {
-                if let motion = playback.requestedMotion {
-                    try await play(motion)
-                    requestedMotion = nil
-                } else if !playback.reduceMotion {
-                    try await playIdleMotions()
-                }
-            } catch is CancellationError {
-                // The next playback task resets the pose before it starts.
-            } catch {
-                requestedMotion = nil
-            }
+            guard let requestID = playback.requestID, requestID == nodRequestID, !Task.isCancelled else { return }
+
+            withAnimation(.easeInOut(duration: 0.16)) { headDip = 5 }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard requestID == nodRequestID, !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.24)) { headDip = 0 }
+            nodRequestID = nil
         }
     }
 
-    private func playIdleMotions() async throws {
-        let clock = ContinuousClock()
-        var nextBlink = clock.now + .milliseconds(Int.random(in: 1_600...2_600))
-        var nextGesture = clock.now + .seconds(Int.random(in: 14...22))
-        var nextCloseUp = clock.now + .seconds(Int.random(in: 45...70))
+    private func requestNod() {
+        guard canNod else { return }
+        nodRequestID = UUID()
+    }
+}
 
-        while !Task.isCancelled {
-            try await clock.sleep(until: min(nextBlink, nextGesture, nextCloseUp))
-            let now = clock.now
-            if now >= nextCloseUp {
-                try await play(.closeUp)
-                nextCloseUp = clock.now + .seconds(Int.random(in: 45...70))
-                nextBlink = clock.now + .milliseconds(Int.random(in: 1_600...2_600))
-            } else if now >= nextGesture {
-                try await play(Bool.random() ? .tilt : .tail)
-                nextGesture = clock.now + .seconds(Int.random(in: 14...22))
-            } else if now >= nextBlink {
-                try await play(.blink)
-                nextBlink = clock.now + .milliseconds(Int.random(in: 1_600...2_600))
+private struct HomeMeerkatArtwork: View, Animatable {
+    let image: Image
+    var headDip: CGFloat
+
+    var animatableData: CGFloat {
+        get { headDip }
+        set { headDip = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let artwork = context.resolve(image)
+            let frame = CGRect(origin: .zero, size: size)
+            guard headDip > 0, size.height > 0 else {
+                context.draw(artwork, in: frame)
+                return
             }
+
+            let headBottom = size.height * 0.49
+            let neckBottom = size.height * 0.57
+            let neckHeight = neckBottom - headBottom
+            let dip = min(headDip, neckHeight / 2)
+            let neckScale = (neckHeight - dip) / neckHeight
+            let neckFrame = CGRect(
+                x: 0, y: neckBottom * (1 - neckScale),
+                width: size.width, height: size.height * neckScale
+            )
+
+            // Compress the neck between the shifted head and the fixed body.
+            draw(artwork, in: context, frame: frame.offsetBy(dx: 0, dy: dip), rows: dip..<(headBottom + dip))
+            draw(artwork, in: context, frame: neckFrame, rows: (headBottom + dip)..<neckBottom)
+            draw(artwork, in: context, frame: frame, rows: neckBottom..<size.height)
         }
     }
 
-    private func pet() {
-        guard isSelected && scenePhase == .active else { return }
-        let reactions = Motion.petReactions
-        requestedMotion = reactions[nextPetReaction]
-        nextPetReaction = (nextPetReaction + 1) % reactions.count
-    }
-
-    private func play(_ motion: Motion) async throws {
-        try Task.checkCancellation()
-        switch motion {
-        case .blink:
-            let blinkCount = Int.random(in: 0..<5) == 0 ? 2 : 1
-            for index in 0..<blinkCount {
-                if index > 0 {
-                    try await Task.sleep(for: .milliseconds(120))
-                }
-                isBlinking = true
-                try await Task.sleep(for: .milliseconds(140))
-                isBlinking = false
-            }
-        case .tilt:
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { headTilt = -12 }
-            try await Task.sleep(for: .milliseconds(650))
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { headTilt = 0 }
-            try await Task.sleep(for: .milliseconds(320))
-        case .tail:
-            for angle in [-14.0, 9.0, -8.0, 0.0] {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { tailSwing = angle }
-                try await Task.sleep(for: .milliseconds(160))
-            }
-        case .closeUp:
-            withAnimation(.easeInOut(duration: 0.48)) { closeUpScale = 2.35 }
-            try await Task.sleep(for: .milliseconds(1_000))
-            isBlinking = true
-            try await Task.sleep(for: .milliseconds(160))
-            isBlinking = false
-            withAnimation(.easeInOut(duration: 0.52)) { closeUpScale = 1 }
-            try await Task.sleep(for: .milliseconds(520))
-        case .petLean:
-            isBlinking = true
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
-                headTilt = 9
-                tailSwing = -9
-            }
-            try await Task.sleep(for: .milliseconds(250))
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                tailSwing = 6
-            }
-            try await Task.sleep(for: .milliseconds(380))
-            isBlinking = false
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
-                headTilt = 0
-                tailSwing = 0
-            }
-            try await Task.sleep(for: .milliseconds(280))
-        case .petNod:
-            isBlinking = true
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                headDip = 24
-            }
-            try await Task.sleep(for: .milliseconds(320))
-            isBlinking = false
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
-                headDip = 0
-            }
-            try await Task.sleep(for: .milliseconds(280))
-        }
+    private func draw(
+        _ artwork: GraphicsContext.ResolvedImage,
+        in context: GraphicsContext,
+        frame: CGRect,
+        rows: Range<CGFloat>
+    ) {
+        var slice = context
+        let clip = CGRect(x: 0, y: rows.lowerBound, width: frame.width, height: rows.upperBound - rows.lowerBound)
+        slice.clip(to: Path(clip), style: FillStyle(antialiased: false))
+        slice.draw(artwork, in: frame)
     }
 }
