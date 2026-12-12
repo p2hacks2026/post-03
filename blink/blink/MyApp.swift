@@ -1,6 +1,5 @@
 // アプリの入口。Macではオンボーディングとメニューバー、iPhoneではレポートと設定を開く。
 
-import FirebaseAuth
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -42,9 +41,7 @@ import AppKit
         }
         .defaultSize(width: 980, height: 680)
         #if !DEBUG
-        .defaultLaunchBehavior(
-            hasCompletedMacOnboarding && Auth.auth().currentUser != nil ? .suppressed : .presented
-        )
+        .defaultLaunchBehavior(hasCompletedMacOnboarding ? .suppressed : .presented)
         .restorationBehavior(.disabled)
         #endif
 
