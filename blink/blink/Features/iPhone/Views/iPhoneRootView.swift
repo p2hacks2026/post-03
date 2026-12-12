@@ -10,6 +10,7 @@ struct iPhoneRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var today = Calendar.autoupdatingCurrent.startOfDay(for: .now)
     @State private var selectedTab: iPhoneTab = .home
+    @State private var reportPath: [ReportMetric] = []
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     var body: some View {
@@ -50,21 +51,29 @@ struct iPhoneRootView: View {
         ZStack(alignment: .bottom) {
             iPhoneTheme.background.ignoresSafeArea()
 
-            Group {
-                switch selectedTab {
-                case .home:
+            NavigationStack(path: $reportPath) {
+                TabView(selection: $selectedTab) {
                     HomeView(store: store, history: history, today: today, isMacConnected: macConnection.isConnected)
-                case .report:
-                    NavigationStack {
-                        ReportView(today: today, selectedTab: $selectedTab)
-                    }
-                case .settings:
+                        .tag(iPhoneTab.home)
+                    ReportView(today: today, selectedTab: $selectedTab)
+                        .tag(iPhoneTab.report)
                     SettingsView(history: history, isMacConnected: macConnection.isConnected, selectedTab: $selectedTab)
+                        .tag(iPhoneTab.settings)
+                }
+                #if os(iOS)
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .toolbar(.hidden, for: .navigationBar)
+                #endif
+                .navigationDestination(for: ReportMetric.self) { metric in
+                    ReportDetailView(metric: metric, today: today)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             FloatingTabBar(selectedTab: $selectedTab)
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tab != .report { reportPath.removeAll() }
         }
         .task(id: HistoryRequest(phase: scenePhase, isSettings: selectedTab == .settings, reloadCount: history.reloadCount)) {
             guard scenePhase == .active, selectedTab != .settings else { return }

@@ -40,9 +40,7 @@ struct ReportView: View {
                 .foregroundStyle(iPhoneTheme.textSecondary)
 
                 // 警告バナー
-                NavigationLink {
-                    ReportDetailView(metric: .blink, today: today)
-                } label: {
+                NavigationLink(value: ReportMetric.blink) {
                     HStack {
                         Image(systemName: "chart.line.uptrend.xyaxis")
                             .font(.title3.bold())
@@ -64,9 +62,7 @@ struct ReportView: View {
                 .buttonStyle(.plain)
 
                 // 瞬きカード
-                NavigationLink {
-                    ReportDetailView(metric: .blink, today: today)
-                } label: {
+                NavigationLink(value: ReportMetric.blink) {
                     metricCard(
                         title: "瞬き",
                         value: number(report?.averageRate),
@@ -79,9 +75,7 @@ struct ReportView: View {
                 .buttonStyle(.plain)
 
                 // 画面との距離カード
-                NavigationLink {
-                    ReportDetailView(metric: .proximity, today: today)
-                } label: {
+                NavigationLink(value: ReportMetric.proximity) {
                     metricCard(
                         title: "顔の近さ",
                         value: number(report?.metrics.proximityAverage, digits: 2),
@@ -94,9 +88,7 @@ struct ReportView: View {
                 .buttonStyle(.plain)
 
                 // 連続作業カード
-                NavigationLink {
-                    ReportDetailView(metric: .work, today: today)
-                } label: {
+                NavigationLink(value: ReportMetric.work) {
                     metricCard(
                         title: "平均連続作業時間",
                         value: number(report?.metrics.workAverage),
@@ -113,8 +105,8 @@ struct ReportView: View {
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
-        .task(id: scenePhase == .active ? today : nil) {
-            guard scenePhase == .active else { return }
+        .task(id: scenePhase == .active && selectedTab == .report ? today : nil) {
+            guard scenePhase == .active, selectedTab == .report else { return }
             await loadReport(for: today)
         }
         .refreshable { await loadReport(for: today) }
