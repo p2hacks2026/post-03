@@ -21,13 +21,12 @@
         try {
             await renderRecordCard(canvas, {
                 date: "12月12日（土）",
-                sample: true,
                 imageURL: "../../blink/blink/Assets.xcassets/soft_meerkat_brown_level_1.imageset/soft_meerkat_brown_level_1.png",
                 slots: [
-                    { label: "瞬き", value: "18回/分" },
-                    { label: "作業時間", value: "2時間14分" },
-                    { label: "休憩回数", value: "3回" },
-                    fourth.checked ? { label: "画面との距離", value: "45cm" } : null
+                    { label: "瞬き", value: "—" },
+                    { label: "作業時間", value: "—" },
+                    { label: "平均距離", value: "—" },
+                    fourth.checked ? { label: "目の疲労度", value: "—" } : null
                 ]
             });
             download.href = canvas.toDataURL("image/png");

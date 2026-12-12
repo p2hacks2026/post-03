@@ -1,5 +1,5 @@
 // Browser Canvas renderer. Slots follow reading order in the two-column grid.
-export async function renderRecordCard(canvas, { date, imageURL, slots, sample = false }) {
+export async function renderRecordCard(canvas, { date, imageURL, slots }) {
     const character = new Image();
     character.crossOrigin = "anonymous";
     character.src = imageURL;
@@ -46,6 +46,5 @@ export async function renderRecordCard(canvas, { date, imageURL, slots, sample =
     context.fillStyle = "#eee6fb";
     context.fillRect(86, 493, 1028, 2);
     text(date, 86, 551, 30, 600, "#2b2437", 370);
-    if (sample) text("サンプル", 474, 551, 23, 400, "#696175", 160);
     text("blink", 1010, 551, 34, 650, "#2b2437", 104);
 }

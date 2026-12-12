@@ -13,23 +13,37 @@ struct RecordCardShareActivity: UIViewControllerRepresentable {
 
     let card: Card
 
-    @MainActor
-    static func makeCard(day: Date, color: MeerkatColor) async -> Card? {
-        let values: RecordCardValues
-        if FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid,
-           let report = try? await DailyBlinkReport.load(for: uid, on: day),
-           Auth.auth().currentUser?.uid == uid,
-           report.averageRate != nil || report.metrics.totalWorkSeconds != nil {
-            values = RecordCardValues(report: report)
-        } else {
-            values = .sample
-        }
+    enum CardError: LocalizedError {
+        case requiresSignIn, noRecords, renderingFailed
 
+        var errorDescription: String? {
+            switch self {
+            case .requiresSignIn: "記録を共有するにはログインしてください。"
+            case .noRecords: "共有できる今日の記録はまだありません。"
+            case .renderingFailed: "共有画像を作成できませんでした。"
+            }
+        }
+    }
+
+    @MainActor
+    static func makeCard(day: Date, color: MeerkatColor) async throws -> Card {
+        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
+            throw CardError.requiresSignIn
+        }
+        let report = try await DailyBlinkReport.load(for: uid, on: day)
+        guard Auth.auth().currentUser?.uid == uid else {
+            throw CardError.requiresSignIn
+        }
+        guard report.averageRate != nil || report.metrics.totalWorkSeconds != nil || report.metrics.proximityAverage != nil else {
+            throw CardError.noRecords
+        }
+        let values = RecordCardValues(report: report)
         let renderer = ImageRenderer(content: DailyRecordCard(day: day, color: color, values: values)
             .environment(\.colorScheme, .light)
             .environment(\.dynamicTypeSize, .medium))
         renderer.scale = 2
-        return renderer.uiImage.map { Card(image: $0) }
+        guard let image = renderer.uiImage else { throw CardError.renderingFailed }
+        return Card(image: image)
     }
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
@@ -103,17 +117,7 @@ private final class RecordCardCaption: NSObject, UIActivityItemSource {
 private struct RecordCardValues {
     let blink: String
     let work: String
-    let rest: String
-    let isSample: Bool
-
-    static let sample = Self(blink: "18回/分", work: "2時間14分", rest: "3回", isSample: true)
-
-    private init(blink: String, work: String, rest: String, isSample: Bool) {
-        self.blink = blink
-        self.work = work
-        self.rest = rest
-        self.isSample = isSample
-    }
+    let distance: String
 
     init(report: DailyBlinkReport) {
         blink = report.averageRate.map { $0.formatted(.number.precision(.fractionLength(0...1))) + "回/分" } ?? "—"
@@ -123,8 +127,9 @@ private struct RecordCardValues {
         } else {
             work = "—"
         }
-        rest = "—"
-        isSample = false
+        distance = report.metrics.proximityAverage.map {
+            $0.formatted(.number.precision(.fractionLength(0...ReportMetric.proximity.digits))) + " " + ReportMetric.proximity.unit
+        } ?? "—"
     }
 }
 
@@ -154,7 +159,7 @@ private struct DailyRecordCard: View {
                         metric("作業時間", values.work, icon: "clock", tint: iPhoneTheme.accentPurple)
                     }
                     GridRow {
-                        metric("休憩回数", values.rest, icon: "cup.and.saucer", tint: iPhoneTheme.accentPink)
+                        metric("平均距離", values.distance, icon: "ruler", tint: iPhoneTheme.accentPink)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,11 +172,6 @@ private struct DailyRecordCard: View {
 
             HStack(spacing: 10) {
                 dateLabel
-                if values.isSample {
-                    Text("サンプル")
-                        .font(.system(size: 12))
-                        .foregroundStyle(iPhoneTheme.textSecondary)
-                }
                 Spacer()
                 Text("blink")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))

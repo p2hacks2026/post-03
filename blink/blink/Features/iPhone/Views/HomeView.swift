@@ -12,6 +12,7 @@ struct HomeView: View {
     @State private var shareCard: RecordCardShareActivity.Card?
     @State private var isPreparingShare = false
     @State private var shareFailed = false
+    @State private var shareErrorMessage = ""
     #endif
 
     var body: some View {
@@ -83,8 +84,10 @@ struct HomeView: View {
         .sheet(item: $shareCard) { card in
             RecordCardShareActivity(card: card)
         }
-        .alert("画像を作成できませんでした", isPresented: $shareFailed) {
+        .alert("今日の記録をシェア", isPresented: $shareFailed) {
             Button("OK", role: .cancel) {}
+        } message: {
+            Text(shareErrorMessage)
         }
         #endif
     }
@@ -96,9 +99,15 @@ struct HomeView: View {
         isPreparingShare = true
         defer { isPreparingShare = false }
 
-        let card = await RecordCardShareActivity.makeCard(day: today, color: meerkatColor.selection)
-        shareCard = card
-        shareFailed = card == nil
+        do {
+            shareCard = try await RecordCardShareActivity.makeCard(day: today, color: meerkatColor.selection)
+        } catch let error as RecordCardShareActivity.CardError {
+            shareErrorMessage = error.localizedDescription
+            shareFailed = true
+        } catch {
+            shareErrorMessage = "記録を読み込めませんでした。時間をおいてもう一度お試しください。"
+            shareFailed = true
+        }
     }
     #endif
 }
