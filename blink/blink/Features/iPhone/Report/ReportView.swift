@@ -6,7 +6,6 @@ struct ReportView: View {
     let today: Date
     @Environment(\.scenePhase) private var scenePhase
     @State private var report: DailyBlinkReport?
-    @State private var status = "記録を読み込み中…"
     @Binding var selectedTab: iPhoneTab
 
     var body: some View {
@@ -38,28 +37,6 @@ struct ReportView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(iPhoneTheme.textSecondary)
-
-                // 警告バナー
-                NavigationLink(value: ReportMetric.blink) {
-                    HStack {
-                        Image(systemName: "chart.line.uptrend.xyaxis")
-                            .font(.title3.bold())
-                            .foregroundStyle(iPhoneTheme.accentPink)
-                            .frame(width: 24)
-                        Spacer()
-                        Text(status)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(iPhoneTheme.textPrimary)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(iPhoneTheme.textSecondary)
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 16)
-                    .iPhoneCard(backgroundColor: iPhoneTheme.alertPinkBg, cornerRadius: 20)
-                }
-                .buttonStyle(.plain)
 
                 // 瞬きカード
                 NavigationLink(value: ReportMetric.blink) {
@@ -117,23 +94,11 @@ struct ReportView: View {
 
     private func loadReport(for day: Date) async {
         report = nil
-        status = "記録を読み込み中…"
-        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else {
-            status = "同期アカウントでログインしてください。"
-            return
-        }
-        do {
-            let dailyReport = try await DailyBlinkReport.load(for: uid, on: day)
-            guard !Task.isCancelled, Calendar.autoupdatingCurrent.isDateInToday(day),
-                  Auth.auth().currentUser?.uid == uid else { return }
-            report = dailyReport
-            status = dailyReport.averageRate != nil || dailyReport.metrics.proximityAverage != nil || dailyReport.metrics.workAverage != nil
-                ? "今日の計測記録" : "今日の計測記録がありません。"
-        } catch {
-            guard !Task.isCancelled, Calendar.autoupdatingCurrent.isDateInToday(day),
-                  Auth.auth().currentUser?.uid == uid else { return }
-            status = "記録を読み込めませんでした。"
-        }
+        guard FirebaseApp.app() != nil, let uid = Auth.auth().currentUser?.uid else { return }
+        guard let dailyReport = try? await DailyBlinkReport.load(for: uid, on: day),
+              !Task.isCancelled, Calendar.autoupdatingCurrent.isDateInToday(day),
+              Auth.auth().currentUser?.uid == uid else { return }
+        report = dailyReport
     }
 
     private func number(_ value: Double?, digits: Int = 1) -> String {

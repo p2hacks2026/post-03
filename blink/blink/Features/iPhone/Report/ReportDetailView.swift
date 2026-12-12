@@ -40,33 +40,39 @@ struct ReportDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                // ヘッダー
-                ZStack {
-                    HStack {
-                        Button {
-                            dismiss()
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(iPhoneTheme.textSecondary)
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 16) {
+                    ZStack {
+                        HStack {
+                            Button {
+                                dismiss()
+                            } label: {
+                                Image(systemName: "chevron.left")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(iPhoneTheme.textSecondary)
+                                    .frame(minWidth: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("レポート一覧に戻る")
+                            Spacer()
                         }
-                        Spacer()
-                    }
-                    Text("レポート")
-                        .font(.headline.bold())
-                        .foregroundStyle(iPhoneTheme.textPrimary)
-                }
 
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        metricPeriodHeader
-                        Spacer()
-                        periodSelector
+                        Text(metric.title)
+                            .font(.headline.bold())
+                            .foregroundStyle(iPhoneTheme.textPrimary)
+                            .padding(.horizontal, 44)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        metricPeriodHeader
+                    .padding(.bottom, 4)
+
+                    HStack(alignment: .bottom, spacing: 8) {
+                        periodNavigation
+                            .font(.body)
+                            .foregroundStyle(iPhoneTheme.textSecondary)
+                            .padding(.leading, 6)
+                        Spacer(minLength: 0)
                         periodSelector
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
 
@@ -110,11 +116,11 @@ struct ReportDetailView: View {
 
                     // グラフ本体
                     if selectedPeriod == .month || selectedPeriod == .year {
-                        chartView.frame(height: 190)
+                        chartView.frame(height: 204)
                             .contentShape(Rectangle())
                             .simultaneousGesture(periodSwipe)
                     } else {
-                        chartView.frame(height: 190)
+                        chartView.frame(height: 204)
                     }
 
                     if metric == .work {
@@ -172,7 +178,7 @@ struct ReportDetailView: View {
                     .padding(.leading, 4)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 20)
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
@@ -357,53 +363,25 @@ struct ReportDetailView: View {
         scenePhase == .active && selectedPeriod == .day ? displayedDay : nil
     }
 
-    private var metricPeriodHeader: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(metric.title)
-                .font(.title2.bold())
-                .foregroundStyle(iPhoneTheme.textPrimary)
-            periodNavigation
-        }
-    }
-
     private var periodNavigation: some View {
-        HStack(spacing: 4) {
-            periodButton(by: -1, icon: "chevron.left", label: periodNavigationLabels.previous)
-            Button(action: returnToCurrentPeriod) {
-                Text(periodSubtitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(iPhoneTheme.textPrimary)
-                    .fixedSize()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(iPhoneTheme.cardBackground, in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(currentPeriodAccessibilityHint)
-            .disabled(selectedPeriod == .week && isSlidingWeek)
-            periodButton(by: 1, icon: "chevron.right", label: periodNavigationLabels.next)
+        Button(action: returnToCurrentPeriod) {
+            Text(periodSubtitle)
+                .contentShape(Rectangle().inset(by: -8))
         }
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .accessibilityHint("\(currentPeriodLabel)に戻ります")
+        .disabled(selectedPeriod == .week && isSlidingWeek)
         .simultaneousGesture(periodSwipe)
+        .accessibilityAction(named: Text("前の期間")) { movePeriod(by: -1) }
+        .accessibilityAction(named: Text("次の期間")) { movePeriod(by: 1) }
     }
 
-    private var periodNavigationLabels: (previous: String, next: String) {
+    private var currentPeriodLabel: String {
         switch selectedPeriod {
-        case .day: return ("前日", "翌日")
-        case .week: return ("前週", "翌週")
-        case .month: return ("前月", "翌月")
-        case .year: return ("前年", "翌年")
-        }
-    }
-
-    private var currentPeriodAccessibilityHint: String {
-        switch selectedPeriod {
-        case .day: return "今日に戻ります"
-        case .week: return "今週に戻ります"
-        case .month: return "今月に戻ります"
-        case .year: return "今年に戻ります"
+        case .day: return "今日"
+        case .week: return "今週"
+        case .month: return "今月"
+        case .year: return "今年"
         }
     }
 
@@ -429,22 +407,6 @@ struct ReportDetailView: View {
         case .month: return monthsBack == 0
         case .year: return yearsBack == 0
         }
-    }
-
-    private func periodButton(by offset: Int, icon: String, label: String) -> some View {
-        let disabled = (offset > 0 && isCurrentPeriod) || (selectedPeriod == .week && isSlidingWeek)
-        return Button {
-            movePeriod(by: offset)
-        } label: {
-            Image(systemName: icon)
-                .font(.caption2.weight(.semibold))
-                .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(disabled ? iPhoneTheme.textSecondary.opacity(0.35) : iPhoneTheme.textSecondary)
-        .accessibilityLabel(label)
-        .disabled(disabled)
     }
 
     private var periodSwipe: some Gesture {
@@ -723,7 +685,7 @@ struct ReportDetailView: View {
     private var periodSubtitle: String {
         switch selectedPeriod {
         case .day:
-            return DisplayDateFormat.shortDate.string(from: displayedDay)
+            return DisplayDateFormat.fullDate.string(from: displayedDay)
         case .week:
             let start = DisplayDateFormat.shortDate.string(from: visibleWeek.lowerBound)
             let end = DisplayDateFormat.shortDate.string(from: weekDate(-1, from: visibleWeek.upperBound))
