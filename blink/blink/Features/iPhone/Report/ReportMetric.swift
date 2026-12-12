@@ -8,7 +8,7 @@ enum ReportMetric {
     var title: String {
         switch self {
         case .blink: "瞬き"
-        case .proximity: "顔の近さ"
+        case .proximity: "画面との距離"
         case .work: "平均連続作業時間"
         }
     }
@@ -16,13 +16,13 @@ enum ReportMetric {
     var unit: String {
         switch self {
         case .blink: "回/分"
-        case .proximity: "倍"
+        case .proximity: "cm"
         case .work: "分"
         }
     }
 
-    var digits: Int { self == .proximity ? 2 : 1 }
-    var minimumUpperBound: Double { self == .proximity ? 1.2 : 20 }
+    var digits: Int { 1 }
+    var minimumUpperBound: Double { self == .proximity ? 60 : 20 }
 
     func value(blinkRate: Double?, session: SessionReportMetrics) -> Double? {
         switch self {
@@ -35,13 +35,15 @@ enum ReportMetric {
 
 /// 平均の再集計に必要な合計と件数を保持する。
 struct SessionReportMetrics: Codable {
-    private var proximitySum = 0.0
-    private var sampleCount = 0
+    private var proximityDistanceSum = 0.0
+    private var proximityDistanceSampleCount = 0
     private var workSeconds = 0
     private var intervalCount = 0
 
-        /// セッションの平均倍率を、そのセッションの有効サンプル数で重み付けする。
-    var proximityAverage: Double? { sampleCount > 0 ? proximitySum / Double(sampleCount) : nil }
+    /// セッションの平均距離を、有効なcmサンプル数で重み付けする。
+    var proximityAverage: Double? {
+        proximityDistanceSampleCount > 0 ? proximityDistanceSum / Double(proximityDistanceSampleCount) : nil
+    }
         /// 休憩や停止で区切られた作業区間1回あたりの平均（分）。
     var workAverage: Double? {
         intervalCount > 0 ? Double(workSeconds) / Double(intervalCount) / 60 : nil
@@ -51,10 +53,10 @@ struct SessionReportMetrics: Codable {
 
     init(_ data: [String: Any]) {
         if let proximity = data["proximity"] as? [String: Any],
-           let ratio = proximity["averageRatio"] as? Double, ratio.isFinite, ratio > 0,
-           let count = proximity["sampleCount"] as? Int, count > 0 {
-            proximitySum = ratio * Double(count)
-            sampleCount = count
+           let distance = proximity["averageDistanceCm"] as? Double, distance.isFinite, distance > 0,
+           let count = proximity["distanceSampleCount"] as? Int, count > 0 {
+            proximityDistanceSum = distance * Double(count)
+            proximityDistanceSampleCount = count
         }
         // 区間数がない旧形式のセッションは、作業時間の平均から除外する。
         if let seconds = data["totalWorkSeconds"] as? Int, seconds >= 0,
@@ -65,8 +67,8 @@ struct SessionReportMetrics: Codable {
     }
 
     mutating func include(_ other: Self) {
-        proximitySum += other.proximitySum
-        sampleCount += other.sampleCount
+        proximityDistanceSum += other.proximityDistanceSum
+        proximityDistanceSampleCount += other.proximityDistanceSampleCount
         workSeconds += other.workSeconds
         intervalCount += other.intervalCount
     }
