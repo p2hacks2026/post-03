@@ -7,6 +7,7 @@ struct iPhoneRootView: View {
     @StateObject private var store = iPhoneStore()
     @StateObject private var history = SessionHistory()
     @ObservedObject private var macConnection = MacConnectionStatus.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var today = Calendar.autoupdatingCurrent.startOfDay(for: .now)
     @State private var selectedTab: iPhoneTab = .home
@@ -47,30 +48,46 @@ struct iPhoneRootView: View {
         let reloadCount: Int
     }
 
+    private var animatedTabSelection: Binding<iPhoneTab> {
+        Binding(
+            get: { selectedTab },
+            set: { selectTab($0) }
+        )
+    }
+
+    private func selectTab(_ tab: iPhoneTab) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+            selectedTab = tab
+        }
+    }
+
     private var mainInterface: some View {
         ZStack(alignment: .bottom) {
             iPhoneTheme.background.ignoresSafeArea()
 
             NavigationStack(path: $reportPath) {
                 TabView(selection: $selectedTab) {
-                    HomeView(store: store, history: history, today: today, isMacConnected: macConnection.isConnected)
+                    HomeView(store: store, history: history, today: today, isMacConnected: macConnection.isConnected) {
+                        selectTab(.report)
+                    }
                         .tag(iPhoneTab.home)
-                    ReportView(today: today, selectedTab: $selectedTab)
+                    ReportView(today: today, selectedTab: animatedTabSelection)
                         .tag(iPhoneTab.report)
-                    SettingsView(history: history, isMacConnected: macConnection.isConnected, selectedTab: $selectedTab)
+                    SettingsView(history: history, isMacConnected: macConnection.isConnected, selectedTab: animatedTabSelection)
                         .tag(iPhoneTab.settings)
                 }
                 #if os(iOS)
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .toolbar(.hidden, for: .navigationBar)
                 #endif
+                .background(iPhoneTheme.background, ignoresSafeAreaEdges: .all)
                 .navigationDestination(for: ReportMetric.self) { metric in
                     ReportDetailView(metric: metric, today: today)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            FloatingTabBar(selectedTab: $selectedTab)
+            FloatingTabBar(selectedTab: animatedTabSelection)
         }
         .onChange(of: selectedTab) { _, tab in
             if tab != .report { reportPath.removeAll() }

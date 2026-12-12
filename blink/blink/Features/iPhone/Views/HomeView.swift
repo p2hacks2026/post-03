@@ -6,6 +6,7 @@ struct HomeView: View {
     let history: SessionHistory
     let today: Date
     let isMacConnected: Bool
+    let showReport: () -> Void
 
     var body: some View {
         ScrollView {
@@ -43,7 +44,7 @@ struct HomeView: View {
                 .iPhoneCard(backgroundColor: iPhoneTheme.softPurple.opacity(0.55), cornerRadius: 24)
 
                 #if os(iOS)
-                HomeSessionCards(history: history)
+                HomeSessionCards(history: history, showReport: showReport)
                 #endif
             }
             .padding(.horizontal, 20)
