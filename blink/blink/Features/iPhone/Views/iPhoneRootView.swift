@@ -68,7 +68,13 @@ struct iPhoneRootView: View {
 
             NavigationStack(path: $reportPath) {
                 TabView(selection: $selectedTab) {
-                    HomeView(store: store, history: history, today: today, isMacConnected: macConnection.isConnected) {
+                    HomeView(
+                        store: store,
+                        history: history,
+                        today: today,
+                        isMacConnected: macConnection.isConnected,
+                        isSelected: selectedTab == .home
+                    ) {
                         selectTab(.report)
                     }
                         .tag(iPhoneTab.home)
