@@ -57,7 +57,7 @@ struct NotificationDemoView: View {
         let score: Double
     }
 
-    @AppStorage("notificationPersonalizationEnabled") private var personalizationEnabled = true
+    @ObservedObject private var personalizationSettings = NotificationPersonalizationSettingsStore.shared
     @AppStorage("notificationPersonality") private var savedNotificationPersonality = "balanced"
     @State private var manualPrompt: DemoPrompt?
     @State private var pendingPrompt: DemoPrompt?
@@ -77,6 +77,7 @@ struct NotificationDemoView: View {
     private var mode: DemoNotificationMode {
         DemoNotificationMode(rawValue: savedNotificationPersonality) ?? .balanced
     }
+    private var personalizationEnabled: Bool { personalizationSettings.isEnabled }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -104,7 +105,7 @@ struct NotificationDemoView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle("パーソナライズ（通知データの記録）", isOn: $personalizationEnabled)
+                    Toggle("パーソナライズ（通知データの記録）", isOn: $personalizationSettings.isEnabled)
                         .toggleStyle(.switch)
                     Text(personalizationEnabled
                          ? "オン：通知と反応を端末内のJSONに記録します（通知タイミングの自動調整は未対応）"
@@ -177,7 +178,7 @@ struct NotificationDemoView: View {
             .onChange(of: prompt) { _, newPrompt in
                 synchronizeMeerkat(with: newPrompt)
             }
-            .onChange(of: personalizationEnabled) { _, isEnabled in
+            .onChange(of: personalizationSettings.isEnabled) { _, isEnabled in
                 recordingError = nil
                 if !isEnabled {
                     activeNotificationRecordID = nil
@@ -280,7 +281,6 @@ struct NotificationDemoView: View {
             level,
             prompt: prompt.rawValue,
             canStartBreak: canStartBreak,
-            shouldAskSnoozeReason: { personalizationEnabled },
             onRest: { restFromPrompt(recordID: activeNotificationRecordID) },
             onSnooze: { reason in snoozeFromPrompt(reason, recordID: activeNotificationRecordID) },
             onNoResponse: { noResponseToPrompt(recordID: activeNotificationRecordID) }

@@ -12,7 +12,9 @@ struct ReportLineChart: View {
     let points: [Point]
     let domain: ClosedRange<Date>
     let visibleSeconds: TimeInterval
-    @Binding var scrollPosition: Date
+    let scrollPosition: Date
+    let onSwipePastDayEdge: (Int) -> Void
+    @State private var chartPosition: Date?
     let unit: String
     let minimumUpperBound: Double
     let reference: (label: String, value: Double)?
@@ -50,7 +52,27 @@ struct ReportLineChart: View {
         .chartXScale(domain: domain)
         .chartScrollableAxes(.horizontal)
         .chartXVisibleDomain(length: visibleSeconds)
-        .chartScrollPosition(x: $scrollPosition)
+        .chartScrollPosition(x: Binding(
+            get: { chartPosition ?? scrollPosition },
+            set: { chartPosition = $0 }
+        ))
+        .onChange(of: scrollPosition) { _, position in
+            chartPosition = position
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20)
+                .onEnded { gesture in
+                    let x = gesture.translation.width
+                    guard abs(x) >= 48, abs(x) > abs(gesture.translation.height) else { return }
+                    let position = chartPosition ?? scrollPosition
+                    if x > 0, position <= domain.lowerBound.addingTimeInterval(60) {
+                        onSwipePastDayEdge(-1)
+                    } else if x < 0,
+                              position.addingTimeInterval(visibleSeconds + 60) >= domain.upperBound {
+                        onSwipePastDayEdge(1)
+                    }
+                }
+        )
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour)) { axis in
                 AxisGridLine()

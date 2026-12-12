@@ -3,6 +3,10 @@ import SwiftUI
 struct MeerkatStaticView: View {
     let color: MeerkatColor
     let pose: MeerkatPose
+    var isBlinking = false
+    var headTilt: Double = 0
+    var tailSwing: Double = 0
+    var headDip: CGFloat = 0
 
     private let canvas = CGSize(width: 500, height: 650)
 
@@ -32,19 +36,24 @@ struct MeerkatStaticView: View {
     private func rig(crouched: Bool) -> some View {
         let geometry = crouched ? PartGeometry.crouched : PartGeometry.all
         return ZStack(alignment: .topLeading) {
-            image(.tail, geometry: geometry[.tail]!, crouched: crouched)
+            image(.tail, geometry: geometry[.tail]!, crouched: crouched, rotation: tailSwing)
             image(.body, geometry: geometry[.body]!, crouched: crouched)
             image(.footL, geometry: geometry[.footL]!, crouched: crouched)
             image(.footR, geometry: geometry[.footR]!, crouched: crouched)
-            image(.headBase, geometry: geometry[.headBase]!, crouched: crouched)
-            if pose == .resting {
-                // The standing blink artwork has the same 252×164 head canvas.
-                // Drawing it at the crouched eye geometry already aligns it to
-                // the seated head; an additional offset moves it off the face.
-                image(.eyesBlink, geometry: geometry[.eyesBlink]!, crouched: false)
-            } else {
-                image(.eyesOpen, geometry: geometry[.eyesOpen]!, crouched: crouched)
+            ZStack(alignment: .topLeading) {
+                image(.headBase, geometry: geometry[.headBase]!, crouched: crouched)
+                if pose == .resting || isBlinking {
+                    image(.eyesBlink, geometry: geometry[.eyesBlink]!, crouched: false)
+                } else {
+                    image(.eyesOpen, geometry: geometry[.eyesOpen]!, crouched: crouched)
+                }
             }
+            .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+            .rotationEffect(.degrees(headTilt), anchor: UnitPoint(
+                x: (geometry[.headBase]!.origin.x + geometry[.headBase]!.pivot.x) / canvas.width,
+                y: (geometry[.headBase]!.origin.y + geometry[.headBase]!.pivot.y) / canvas.height
+            ))
+            .offset(y: headDip)
             image(.armL, geometry: geometry[.armL]!, crouched: crouched)
             image(.armR, geometry: geometry[.armR]!, crouched: crouched)
             if pose == .sign || pose == .angry {
@@ -55,9 +64,13 @@ struct MeerkatStaticView: View {
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
     }
 
-    private func image(_ part: MeerkatPart, geometry: PartGeometry, crouched: Bool) -> some View {
+    private func image(_ part: MeerkatPart, geometry: PartGeometry, crouched: Bool, rotation: Double = 0) -> some View {
         Image(color.assetName(for: part, crouched: crouched), bundle: .main).resizable()
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .rotationEffect(.degrees(rotation), anchor: UnitPoint(
+                x: geometry.pivot.x / geometry.size.width,
+                y: geometry.pivot.y / geometry.size.height
+            ))
             .position(x: geometry.origin.x + geometry.size.width / 2, y: geometry.origin.y + geometry.size.height / 2)
     }
 
