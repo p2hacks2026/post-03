@@ -20,6 +20,9 @@ import AppKit
     init() {
         configureFirebase()
         MeerkatColorStore.shared.start()
+        #if os(iOS) || os(macOS)
+        MacConnectionStatus.shared.start()
+        #endif
     }
 
     var body: some Scene {
