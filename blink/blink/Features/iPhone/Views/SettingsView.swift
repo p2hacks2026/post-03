@@ -7,7 +7,6 @@ struct SettingsView: View {
     @Binding var selectedTab: iPhoneTab
     @State private var isMeerkatPickerPresented = false
     @State private var guideDevice: SettingsDevice?
-    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     #if os(iOS)
     @State private var isNotificationExpanded = false
     @ObservedObject private var watchSync = MeerkatWatchColorSync.shared
@@ -51,19 +50,6 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(iPhoneTheme.textSecondary)
                     .padding(.leading, 4)
-
-                #if DEBUG
-                Button {
-                    hasCompletedOnboarding = false
-                } label: {
-                    Label("オンボーディングを再表示", systemImage: "sparkles")
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                }
-                .buttonStyle(.bordered)
-                .tint(iPhoneTheme.accentPurple)
-                #endif
             }
             .padding(.horizontal, 20)
             .padding(.top, 20)
