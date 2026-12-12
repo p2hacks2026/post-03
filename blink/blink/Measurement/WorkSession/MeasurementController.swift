@@ -58,6 +58,8 @@ final class MeasurementController: ObservableObject {
     private let eyeStrainEvaluator = EyeStrainEvaluator(isDemoMode: false)
     private var recoveryTracker = EyeStrainRecoveryTracker(isDemoMode: false)
     private let store = MeasurementStore()
+    private var watchAuthListener: AuthStateDidChangeListenerHandle?
+    private var watchCommandListener: ListenerRegistration?
 
     var hasSession: Bool { session != nil }
     var currentSessionID: UUID? { session?.id }
@@ -69,11 +71,13 @@ final class MeasurementController: ObservableObject {
         let duration = workStartedAt.map { $0.duration(to: .now) } ?? previousWorkDuration
         return Int(duration.components.seconds)
     }
-    var fatigueLevel: String? {
+    var fatigueLevel: String? { measuredFatigueLevel?.rawValue }
+
+    private var measuredFatigueLevel: WatchFatigueLevel? {
         guard let fatigueScore else { return nil }
-        if fatigueScore >= 60 { return "高" }
-        if fatigueScore >= 30 { return "中" }
-        return "低"
+        if fatigueScore >= 60 { return .high }
+        if fatigueScore >= 30 { return .medium }
+        return .low
     }
     var fatigueSummary: String {
         guard let fatigueScore else { return "疲労度：計算中" }
@@ -269,6 +273,7 @@ final class MeasurementController: ObservableObject {
             totalWorkMinutes: Double(todayCumulativeWorkSeconds) / 60
         )
         fatigueScore = eyeStrainEvaluator.evaluate(input: input)
+        WatchFatigueSync.shared.update(hasSession ? measuredFatigueLevel : nil)
         _ = recoveryTracker.update(input: input)
         recoverySummary = recoveryTracker.currentSummary()
         saveTimeSnapshot()
@@ -337,13 +342,138 @@ final class MeasurementController: ObservableObject {
     }
 
     func start() {
-        guard !hasSession, !isChanging else { return }
+        _ = beginSession()
+    }
+
+    func listenForWatchWorkCommands() {
+        guard watchAuthListener == nil, FirebaseApp.app() != nil else { return }
+        watchAuthListener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+            let uid = user?.uid
+            Task { @MainActor [weak self] in self?.observeWatchWorkCommands(for: uid) }
+        }
+    }
+
+    private func observeWatchWorkCommands(for uid: String?) {
+        watchCommandListener?.remove()
+        watchCommandListener = nil
+        guard let uid else { return }
+        watchCommandListener = Firestore.firestore().collection("users").document(uid)
+            .collection("watchWorkRequests").whereField("state", isEqualTo: "requested")
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, _ in
+                guard let snapshot, !snapshot.metadata.isFromCache else { return }
+                for document in snapshot.documents {
+                    guard let deadline = (document.data()["expiresAt"] as? Timestamp)?.dateValue(),
+                          deadline > .now,
+                          let rawAction = document.data()["action"] as? String,
+                          let action = WatchWorkCommand(rawValue: rawAction) else { continue }
+                    let expectedSessionID = (document.data()["expectedSessionID"] as? String).flatMap(UUID.init(uuidString:))
+                    let shownAt = (document.data()["promptShownAt"] as? Timestamp)?.dateValue()
+                    Task { @MainActor [weak self] in
+                        await self?.handleWatchWorkCommand(
+                            action, request: document.reference, uid: uid, deadline: deadline,
+                            expectedSessionID: expectedSessionID, promptShownAt: shownAt
+                        )
+                    }
+                }
+            }
+    }
+
+    private func handleWatchWorkCommand(
+        _ action: WatchWorkCommand, request: DocumentReference, uid: String, deadline: Date,
+        expectedSessionID: UUID?, promptShownAt: Date?
+    ) async {
+        guard Auth.auth().currentUser?.uid == uid, deadline > .now else { return }
+        do {
+            let claim = try await Firestore.firestore().runTransaction { transaction, errorPointer in
+                do {
+                    let current = try transaction.getDocument(request)
+                    guard current.data()?["state"] as? String == "requested", deadline > .now else { return false }
+                    transaction.updateData(["state": "processing"], forDocument: request)
+                    return true
+                } catch let error as NSError {
+                    errorPointer?.pointee = error
+                    return nil
+                }
+            }
+            guard claim as? Bool == true, Auth.auth().currentUser?.uid == uid else { return }
+            let result: WatchWorkReply
+            if let expectedSessionID,
+               currentSessionID != expectedSessionID ||
+                   (promptShownAt.map { (workSegmentStartedAt ?? .distantPast) > $0 } ?? false) {
+                result = .failure("この休憩通知は現在の作業には使えません。")
+            } else if deadline > .now {
+                result = await applyWatchWorkCommand(action, deadline: deadline)
+            } else {
+                result = .failure("操作の有効期限が切れました。")
+            }
+            let payload = try JSONEncoder().encode(result).base64EncodedString()
+            try await request.updateData(["state": "finished", "reply": payload])
+        } catch {
+            // The iPhone reports a timeout if it cannot read a reply.
+        }
+    }
+
+    private func applyWatchWorkCommand(_ action: WatchWorkCommand, deadline: Date) async -> WatchWorkReply {
+        guard !isChanging else { return .failure("Macで別の操作を処理中です。") }
+        switch action {
+        case .start:
+            if !hasSession, await startFromWatch() == nil {
+                return .failure("Macで計測を開始できませんでした。カメラの許可を確認してください。")
+            }
+        case .pause:
+            takeBreak()
+        case .resume:
+            if isOnBreak {
+                guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+                      await startCapture().value != nil else {
+                    return .failure("Macで計測を再開できませんでした。")
+                }
+            }
+        case .stop:
+            stop()
+        }
+
+        while isChanging {
+            guard Date.now < deadline.addingTimeInterval(3) else {
+                return .failure("Macの操作がまだ完了していません。")
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+
+        guard let session else {
+            return WatchWorkReply(phase: .idle, startedAt: nil, completedSeconds: 0, error: nil)
+        }
+        var completedSeconds: TimeInterval = 0
+        var segmentStart = session.startedAt
+        for event in session.events {
+            if event.kind == .breakStarted {
+                completedSeconds += max(0, event.occurredAt.timeIntervalSince(segmentStart))
+            } else if event.kind == .breakEnded {
+                segmentStart = event.occurredAt
+            }
+        }
+        return WatchWorkReply(
+            phase: isOnBreak ? .resting : .working,
+            startedAt: workSegmentStartedAt,
+            completedSeconds: completedSeconds,
+            error: nil
+        )
+    }
+
+    func startFromWatch() async -> Date? {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
+              let startTask = beginSession() else { return nil }
+        return await startTask.value
+    }
+
+    private func beginSession() -> Task<Date?, Never>? {
+        guard !hasSession, !isChanging else { return nil }
         blinkCount = 0
         blinkTimestamps.removeAll()
         lastProximitySampleTime = nil
         frameCount = 0
         previousWorkDuration = .zero
-        startCapture()
+        return startCapture()
     }
 
     func prepareMeasurementEngine() async {
@@ -386,6 +516,7 @@ final class MeasurementController: ObservableObject {
         session?.endedAt = now
         refreshTimeDisplays(at: now)
         stopFatigueEvaluation()
+        WatchFatigueSync.shared.update(nil)
         finishCapture(endingSession: true)
     }
 
@@ -404,14 +535,15 @@ final class MeasurementController: ObservableObject {
         }
     }
 
-    private func startCapture() {
+    @discardableResult
+    private func startCapture() -> Task<Date?, Never> {
         isChanging = true
         status = "カメラの許可を確認中"
-        Task {
+        return Task {
             defer { isChanging = false }
             guard await authorizeCamera() else {
                 status = "システム設定でカメラを許可してください"
-                return
+                return nil
             }
 
             // 再開時は新しい解析器を使い、休憩前後を1回の瞬きとして扱わない。
@@ -421,7 +553,7 @@ final class MeasurementController: ObservableObject {
                 endpoint = try await mediaPipe.start()
             } catch {
                 status = error.localizedDescription
-                return
+                return nil
             }
             let detector = MediaPipeBlinkDetector(url: endpoint)
             let id = detector.id
@@ -452,7 +584,7 @@ final class MeasurementController: ObservableObject {
             status = "カメラを起動中"
             guard await camera.start() else {
                 status = "カメラを開始できませんでした"
-                return
+                return nil
             }
 
             let now = Date()
@@ -481,6 +613,7 @@ final class MeasurementController: ObservableObject {
             updateFatigue(at: now)
             startFatigueEvaluation()
             startCheckpointing()
+            return now
         }
     }
 

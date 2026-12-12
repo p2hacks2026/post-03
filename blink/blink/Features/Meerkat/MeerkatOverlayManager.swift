@@ -17,6 +17,7 @@ final class MeerkatOverlayManager: ObservableObject {
         present(level, persistsUntilDismissed: false)
     }
 
+    @discardableResult
     func showPersistent(
         _ level: RestAlertLevel,
         prompt: String,
@@ -24,8 +25,8 @@ final class MeerkatOverlayManager: ObservableObject {
         onRest: @escaping () -> Void,
         onSnooze: @escaping (SnoozeReason) -> Void,
         onNoResponse: @escaping () -> Void
-    ) {
-        if isShowing && currentLevel == level { return }
+    ) -> Bool {
+        if isShowing && currentLevel == level { return false }
         let startsCrouched = isShowing && currentLevel == .gentle && level != .gentle
         dismissalTask?.cancel()
         dismissalTask = nil
@@ -42,6 +43,7 @@ final class MeerkatOverlayManager: ObservableObject {
             onSnooze: onSnooze,
             onNoResponse: onNoResponse
         )
+        return true
     }
 
     private func present(

@@ -36,8 +36,7 @@ struct MeerkatAnimationView: View {
             let standing = reduceMotion ? reducedStanding(for: pose.state) : pose.state.standingAmount
 
             let rig = ZStack(alignment: .topLeading) {
-                crouchedRig(pose).opacity(1 - standing)
-                standingRig(pose).opacity(standing)
+                softRig(pose, standing: standing)
             }
             .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
             .offset(y: pose.verticalOffset)
@@ -50,6 +49,25 @@ struct MeerkatAnimationView: View {
             .accessibilityAddTraits(persistsUntilDismissed ? [] : .isButton)
         }
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+    }
+
+    private func softRig(_ pose: AnimationPose, standing: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            Image(color.softAssetName(level: 1), bundle: .main)
+                .resizable().scaledToFit()
+                .frame(width: 500, height: 650, alignment: .bottom)
+                .opacity(1 - standing)
+                .scaleEffect(x: 1, y: 1 - standing * 0.04, anchor: .bottom)
+            Image(color.softAssetName(level: level.rawValue), bundle: .main)
+                .resizable().scaledToFit()
+                .frame(width: 500, height: 650, alignment: .bottom)
+                .opacity(standing)
+                .offset(y: (1 - standing) * 34)
+                .scaleEffect(x: 1, y: 0.94 + standing * 0.06, anchor: .bottom)
+                .rotationEffect(.degrees(pose.headRotation * 0.12), anchor: .bottom)
+        }
+        .frame(width: 500, height: 650, alignment: .topLeading)
+        .offset(y: pose.breath * 0.7)
     }
 
     private func crouchedRig(_ pose: AnimationPose) -> some View {

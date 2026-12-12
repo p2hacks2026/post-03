@@ -27,6 +27,7 @@ final class FirebaseStartupDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureFirebase()
+        measurement.listenForWatchWorkCommands()
         meerkatOverlay.onBreakStarted = { [weak measurement] in measurement?.takeBreak() }
         topStatusCapsule.present(measurement: measurement, meerkatOverlay: meerkatOverlay)
         #if !DEBUG
