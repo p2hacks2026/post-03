@@ -131,6 +131,7 @@ private struct TopStatusCapsuleView: View {
     @State private var hoverExpandTask: Task<Void, Never>?
     @State private var collapseTask: Task<Void, Never>?
     @State private var breakSuggestion: BreakSuggestion?
+    @State private var isShowingSettings = false
 
     // 誤作動防止のホバー待機時間（0.8〜1.0秒の間で調整可能）と自動クローズ時間
     private let hoverExpandDelay: Duration = .milliseconds(800)
@@ -264,7 +265,9 @@ private struct TopStatusCapsuleView: View {
 
     private var expandedContent: some View {
         Group {
-            if measurement.isOnBreak, let breakSuggestion {
+            if isShowingSettings {
+                settingsContent
+            } else if measurement.isOnBreak, let breakSuggestion {
                 suggestionContent(breakSuggestion)
             } else if manager.isShowingRecoveryDetail {
                 dashboardContent
@@ -272,6 +275,33 @@ private struct TopStatusCapsuleView: View {
                 overviewContent
             }
         }
+    }
+
+    private var settingsContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    isShowingSettings = false
+                    registerInteraction()
+                } label: {
+                    Label("戻る", systemImage: "chevron.left")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.7))
+
+                Label("設定", systemImage: "gearshape.fill")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                Spacer()
+            }
+
+            SyncAccountSection()
+                .environment(\.colorScheme, .dark)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
     }
 
     private var dashboardContent: some View {
@@ -314,11 +344,12 @@ private struct TopStatusCapsuleView: View {
                         registerInteraction()
                         measurement.playRecoveryBenefitDemo()
                     } label: {
-                        Label("デモ", systemImage: "play.fill")
+                        Image(systemName: "play.fill")
                             .font(.system(size: 9, weight: .semibold, design: .rounded))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(recoveryColor)
+                    .accessibilityLabel("休憩効果のサンプルを再生")
 #endif
                 }
             }
@@ -350,10 +381,26 @@ private struct TopStatusCapsuleView: View {
     private var overviewContent: some View {
         VStack(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
-                MeerkatFaceView(color: meerkatColor.selection)
-                    .frame(width: 60, height: 44.12)
-                    .padding(2)
-                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                ZStack(alignment: .topLeading) {
+                    MeerkatFaceView(color: meerkatColor.selection)
+                        .frame(width: 60, height: 44.12)
+                        .padding(2)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    Button {
+                        isShowingSettings = true
+                        registerInteraction()
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 8, weight: .medium))
+                            .frame(width: 17, height: 17)
+                            .background(.white.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white.opacity(0.42))
+                    .offset(x: -8, y: -8)
+                    .accessibilityLabel("設定と同期アカウント")
+                }
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Bl!nk")
@@ -489,11 +536,12 @@ private struct TopStatusCapsuleView: View {
                     registerInteraction()
                     measurement.playRecoveryBenefitDemo()
                 } label: {
-                    Label("効果デモ", systemImage: "play.fill")
+                    Image(systemName: "play.fill")
                         .font(.system(size: 8.5, weight: .semibold, design: .rounded))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(recoveryColor)
+                .accessibilityLabel("休憩効果のサンプルを再生")
 #else
                 Text("2本の線の差が休憩のメリット")
                     .font(.system(size: 8.5, weight: .medium, design: .rounded))

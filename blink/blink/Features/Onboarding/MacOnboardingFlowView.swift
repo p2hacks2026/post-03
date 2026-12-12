@@ -47,12 +47,9 @@ struct MacRootView: View {
     var body: some View {
         Group {
             if hasCompletedOnboarding {
-                #if DEBUG
-                ContentView(measurement: measurement, meerkatOverlay: meerkatOverlay)
-                    .transition(.opacity)
-                #else
+                // The onboarding window is never the app's main UI. After completion,
+                // the product continues from its menu-bar interface in every build.
                 Color.clear.onAppear { dismissWindow(id: "mac-onboarding") }
-                #endif
             } else {
                 MacOnboardingFlowView {
                     withAnimation(.smooth(duration: 0.55)) {
@@ -63,6 +60,10 @@ struct MacRootView: View {
             }
         }
         .task(id: hasCompletedOnboarding) {
+            if hasCompletedOnboarding, Auth.auth().currentUser == nil {
+                hasCompletedOnboarding = false
+                return
+            }
             guard !hasCompletedOnboarding else { return }
             await measurement.prepareMeasurementEngine()
         }
@@ -310,11 +311,9 @@ struct MacOnboardingFlowView: View {
         MacOnboardingPage(
             eyebrow: "SYNC",
             title: "最後に、記録を\nApple Accountでつなぐ",
-            message: "同じApple Accountを使うと、Macの計測結果をiPhoneのホームやレポートで確認できます。",
+            message: "iPhoneとMacの設定を同期するため、iPhoneと同じApple Accountでのログインが必要です。",
             buttonTitle: nil,
-            action: {},
-            secondaryTitle: "今はしない",
-            secondaryAction: { transition(to: .ready) }
+            action: {}
         ) {
             animatedMeerkat(level: .concerned, startsCrouched: false)
         } customAction: {

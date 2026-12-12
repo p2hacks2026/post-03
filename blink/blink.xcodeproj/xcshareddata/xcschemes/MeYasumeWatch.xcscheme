@@ -17,6 +17,7 @@
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "D993A2A2D102858E5F7AC9F8"
                BuildableName = "MeYasumeWatch.app"
+               BlueprintName = "MeYasumeWatch"
                ReferencedContainer = "container:blink.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -30,6 +31,7 @@
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A10000000000000000000006"
                BuildableName = "blink.app"
+               BlueprintName = "blink"
                ReferencedContainer = "container:blink.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

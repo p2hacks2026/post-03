@@ -243,11 +243,9 @@ struct OnboardingFlowView: View {
     private var signInPage: some View {
         OnboardingPage(
             title: "記録を引き継ぐ",
-            message: "Apple Accountを使うと、休憩記録や設定をほかの端末にも引き継げます。",
+            message: "iPhoneとMacの設定を同期するため、同じApple Accountでのログインが必要です。",
             buttonTitle: nil,
-            action: {},
-            secondaryTitle: "今はしない",
-            secondaryAction: { transition(to: .ready) }
+            action: {}
         ) {
             LivingMeerkatView(pose: .sign)
         } customAction: {

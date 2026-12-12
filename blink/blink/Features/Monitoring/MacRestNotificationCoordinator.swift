@@ -45,6 +45,16 @@ final class MacRestNotificationCoordinator {
     private var suppressingTimedOutPrompt = false
     private var ownsOverlay = false
 
+    #if DEBUG
+    // Demo video helper: after a measurement session starts, fake a high-fatigue
+    // event once so the Mac overlay and the real Watch notification are captured
+    // without waiting for the production fatigue thresholds.
+    private var demoPushSessionID: UUID?
+    private var demoSessionStartedAt: Date?
+    private var didSendDemoWatchPush = false
+    private var didSendDemoPrompt = false
+    #endif
+
     private let snoozesBeforeUrgentLevel = 3
     private let snoozeDuration: TimeInterval = 3 * 60
     private let idleThresholdSeconds = 60
@@ -76,6 +86,11 @@ final class MacRestNotificationCoordinator {
 
     private func evaluate(at now: Date) {
         appendFatigueSample(measurement.fatigueScore, at: now)
+
+        #if DEBUG
+        if evaluateVideoDemo(at: now) { return }
+        #endif
+
         guard measurement.canEvaluateAutomaticNotifications else {
             clearActivePrompt()
             pendingPrompt = nil
@@ -133,6 +148,60 @@ final class MacRestNotificationCoordinator {
             activeNotificationRecordID = nil
         }
     }
+
+    #if DEBUG
+    /// Fires once, ten seconds after the user starts a new measurement session.
+    /// This is compiled out of Archive/Release builds.
+    private func evaluateVideoDemo(at now: Date) -> Bool {
+        guard measurement.hasSession,
+              !measurement.isOnBreak else {
+            demoPushSessionID = nil
+            demoSessionStartedAt = nil
+            didSendDemoWatchPush = false
+            didSendDemoPrompt = false
+            return false
+        }
+
+        if demoSessionStartedAt == nil {
+            // Start the demo timer from the local measurement action. The real
+            // session ID may become available a moment later for Watch push.
+            demoPushSessionID = measurement.currentSessionID
+            demoSessionStartedAt = now
+            didSendDemoWatchPush = false
+            didSendDemoPrompt = false
+        } else if let sessionID = measurement.currentSessionID {
+            // Prefer the real ID when it becomes available before the prompt.
+            demoPushSessionID = sessionID
+        }
+
+        guard let startedAt = demoSessionStartedAt else { return false }
+        let elapsed = now.timeIntervalSince(startedAt)
+
+        // Send the Watch notification five seconds before the local overlay so
+        // the staged demo timing accounts for cloud delivery latency.
+        if elapsed >= 5,
+           !didSendDemoWatchPush,
+           let sessionID = measurement.currentSessionID ?? demoPushSessionID {
+            didSendDemoWatchPush = true
+            demoPushSessionID = sessionID
+            WatchPushCloud.publishRestPrompt(sessionID: sessionID, level: .concerned)
+            logger.info("Video demo Watch push sent five seconds after measurement started")
+        }
+
+        guard elapsed >= 10 else { return false }
+
+        if !didSendDemoPrompt {
+            didSendDemoPrompt = true
+            pendingPrompt = .strong
+            activePrompt = .strong
+            show(.strong)
+            logger.info("Video demo prompt sent after 10 seconds (simulated high fatigue)")
+        }
+
+        // Keep production evaluation from immediately replacing the staged prompt.
+        return true
+    }
+    #endif
 
     private func evaluateAutomaticPrompt(mode: Mode) -> Prompt? {
         guard measurement.canEvaluateAutomaticNotifications,

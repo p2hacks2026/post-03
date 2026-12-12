@@ -1,22 +1,28 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
 import AuthenticationServices
 #endif
+import CryptoKit
 import FirebaseAuth
 import FirebaseCore
+import Security
 import SwiftUI
 
 struct SyncAccountSection: View {
+    @Environment(\.openWindow) private var openWindow
     var onAccountChanged: () -> Void = {}
 
     @State private var showsSignIn = false
     @State private var isSignedIn = false
     @State private var accountEmail: String?
+    @State private var appleSignInNonce: String?
+    @AppStorage("appleAccountUserIdentifier") private var appleAccountUserIdentifier = ""
     #if os(iOS)
     @ObservedObject private var meerkatColor = MeerkatColorStore.shared
     @State private var showsEmailSignIn = false
     @State private var isAppleAccount = false
-    @State private var appleSignInNonce: String?
-    @AppStorage("appleAccountUserIdentifier") private var appleAccountUserIdentifier = ""
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    #elseif os(macOS)
+    @AppStorage("hasCompletedMacOnboardingV1") private var hasCompletedMacOnboarding = false
     #endif
     @State private var email = ""
     @State private var password = ""
@@ -53,15 +59,18 @@ struct SyncAccountSection: View {
                 .interactiveDismissDisabled(isSigningIn)
             #else
             NavigationStack {
-                Form {
-                    emailSignInFields
+                VStack(spacing: 18) {
+                    Text("iPhoneと同じApple Accountでログインしてください。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    appleSignInButton
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
                 }
-                .navigationTitle("同期アカウント")
+                .padding(28)
             }
             .frame(minWidth: 360, minHeight: 250)
             .interactiveDismissDisabled(isSigningIn)
@@ -258,21 +267,23 @@ struct SyncAccountSection: View {
         isAppleAccount ? "Appleでログイン済み" : "ログイン済み"
     }
 
+    #endif
+
     private var appleSignInButton: some View {
         SignInWithAppleButton(.signIn) { request in
-            let nonce = AppleAccountSignIn.randomNonceString()
+            let nonce = Self.randomNonceString()
             appleSignInNonce = nonce
             errorMessage = nil
             isSigningIn = true
             request.requestedScopes = [.fullName, .email]
-            request.nonce = AppleAccountSignIn.sha256(nonce)
+            request.nonce = Self.sha256(nonce)
         } onCompletion: { result in
             Task { @MainActor in
                 await signInWithApple(result)
             }
         }
         .signInWithAppleButtonStyle(.black)
-        .frame(height: 48)
+        .frame(minWidth: 280, minHeight: 48)
         .disabled(isSigningIn)
     }
 
@@ -282,7 +293,22 @@ struct SyncAccountSection: View {
             appleSignInNonce = nil
         }
         do {
-            appleAccountUserIdentifier = try await AppleAccountSignIn.signIn(result, nonce: appleSignInNonce)
+            guard FirebaseApp.app() != nil else { throw SyncAppleSignInError.firebaseNotConfigured }
+            guard case .success(let authorization) = result,
+                  let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let nonce = appleSignInNonce,
+                  let tokenData = credential.identityToken,
+                  let idToken = String(data: tokenData, encoding: .utf8) else {
+                if case .failure(let error) = result { throw error }
+                throw SyncAppleSignInError.invalidCredential
+            }
+            let firebaseCredential = OAuthProvider.appleCredential(
+                withIDToken: idToken,
+                rawNonce: nonce,
+                fullName: credential.fullName
+            )
+            _ = try await Auth.auth().signIn(with: firebaseCredential)
+            appleAccountUserIdentifier = credential.user
             refreshAccount()
             onAccountChanged()
             showsSignIn = false
@@ -291,7 +317,26 @@ struct SyncAccountSection: View {
             errorMessage = "Appleでログインできませんでした。\n\(error.localizedDescription)"
         }
     }
-    #endif
+
+    private static func sha256(_ input: String) -> String {
+        SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func randomNonceString(length: Int = 32) -> String {
+        precondition(length > 0)
+        let characters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var result = ""
+        while result.count < length {
+            var randomBytes = [UInt8](repeating: 0, count: 16)
+            guard SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes) == errSecSuccess else {
+                fatalError("Unable to generate a secure nonce")
+            }
+            for random in randomBytes where result.count < length && Int(random) < characters.count {
+                result.append(characters[Int(random)])
+            }
+        }
+        return result
+    }
 
     private func refreshAccount() {
         let user = FirebaseApp.app() == nil ? nil : Auth.auth().currentUser
@@ -337,12 +382,29 @@ struct SyncAccountSection: View {
             try Auth.auth().signOut()
             #if os(iOS)
             appleAccountUserIdentifier = ""
+            hasCompletedOnboarding = false
             showsSignIn = false
+            #elseif os(macOS)
+            appleAccountUserIdentifier = ""
+            hasCompletedMacOnboarding = false
+            showsSignIn = false
+            openWindow(id: "mac-onboarding")
             #endif
             refreshAccount()
             onAccountChanged()
         } catch {
             errorMessage = "ログアウトできませんでした。\n\(error.localizedDescription)"
+        }
+    }
+}
+
+private enum SyncAppleSignInError: LocalizedError {
+    case firebaseNotConfigured, invalidCredential
+
+    var errorDescription: String? {
+        switch self {
+        case .firebaseNotConfigured: "Firebaseの設定を読み込めませんでした。"
+        case .invalidCredential: "Apple Accountの認証情報を読み取れませんでした。"
         }
     }
 }

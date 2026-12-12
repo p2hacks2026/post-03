@@ -35,7 +35,16 @@ final class MeerkatColorStore: ObservableObject {
         guard authListener == nil, FirebaseApp.app() != nil else { return }
         authListener = Auth.auth().addStateDidChangeListener { [weak self] _, _ in
             Task { @MainActor in
-                self?.listen(for: Auth.auth().currentUser?.uid)
+                guard let self else { return }
+                let accountID = Auth.auth().currentUser?.uid
+                self.listen(for: accountID)
+                #if os(iOS)
+                // Authentication can finish after the user selected a color.
+                // Publish the current phone selection once the shared account is known.
+                if accountID != nil {
+                    self.writeSelection()
+                }
+                #endif
             }
         }
     }
@@ -63,14 +72,16 @@ final class MeerkatColorStore: ObservableObject {
 
         colorListener = colorDocument(for: accountID).addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
             let errorDescription = error?.localizedDescription
-            let isCurrent = snapshot.map { !$0.metadata.isFromCache && !$0.metadata.hasPendingWrites } ?? false
+            // A cached snapshot is still the most recently confirmed value and makes
+            // the Mac update immediately while Firestore refreshes it from the server.
+            let isConfirmed = snapshot.map { !$0.metadata.hasPendingWrites } ?? false
             let value = snapshot?.get(MeerkatColorPreference.key) as? String
             Task { @MainActor in
                 guard let self, self.accountID == accountID else { return }
                 if let errorDescription {
                     self.logger.error("Could not read color preference: \(errorDescription, privacy: .private)")
                 }
-                guard isCurrent, let value, let color = MeerkatColor(rawValue: value) else { return }
+                guard isConfirmed, let value, let color = MeerkatColor(rawValue: value) else { return }
                 self.isApplyingSyncedColor = true
                 self.selection = color
                 self.isApplyingSyncedColor = false

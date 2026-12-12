@@ -139,6 +139,11 @@ struct NotificationDemoView: View {
                         snoozeUntil = nil
                         isSuppressingTimedOutPrompt = false
                     }
+                    Button("Watch実機通知") {
+                        guard let sessionID else { return }
+                        WatchPushCloud.publishRestPrompt(sessionID: sessionID, level: .gentle)
+                    }
+                    .disabled(sessionID == nil)
                     Text("判定結果：\(resultLabel)")
                         .lineLimit(1)
                         .fixedSize()

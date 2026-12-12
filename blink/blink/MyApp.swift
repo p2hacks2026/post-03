@@ -1,5 +1,6 @@
 // アプリの入口。Macではオンボーディングとメニューバー、iPhoneではレポートと設定を開く。
 
+import FirebaseAuth
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -41,17 +42,12 @@ import AppKit
         }
         .defaultSize(width: 980, height: 680)
         #if !DEBUG
-        .defaultLaunchBehavior(hasCompletedMacOnboarding ? .suppressed : .presented)
+        .defaultLaunchBehavior(
+            hasCompletedMacOnboarding && Auth.auth().currentUser != nil ? .suppressed : .presented
+        )
         .restorationBehavior(.disabled)
         #endif
 
-        Window("同期アカウント", id: "sync-account") {
-            SyncAccountSection()
-                .padding(20)
-                .frame(minWidth: 320)
-        }
-        .windowResizability(.contentSize)
-        .defaultLaunchBehavior(.suppressed)
         MenuBarExtra {
             MeasurementMenuView(measurement: firebaseDelegate.measurement)
         } label: {

@@ -1,3 +1,4 @@
+import FirebaseAuth
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -28,8 +29,12 @@ struct iPhoneRootView: View {
                 .transition(.opacity)
             }
         }
+        .environment(\.colorScheme, .light)
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { refreshToday() }
+            if phase == .active {
+                refreshToday()
+                requireAuthentication()
+            }
         }
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -40,6 +45,12 @@ struct iPhoneRootView: View {
 
     private func refreshToday() {
         today = Calendar.autoupdatingCurrent.startOfDay(for: .now)
+    }
+
+    private func requireAuthentication() {
+        if Auth.auth().currentUser == nil {
+            hasCompletedOnboarding = false
+        }
     }
 
     private struct HistoryRequest: Equatable {
