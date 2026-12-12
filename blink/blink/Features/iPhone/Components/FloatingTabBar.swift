@@ -41,6 +41,7 @@ struct FloatingTabBar: View {
                               abs(value.translation.width) > abs(value.translation.height) else { return }
                         let destination = (selectedOffset + value.translation.width) / tabStride
                         let index = Int(min(max(destination.rounded(), 0), CGFloat(tabs.count - 1)))
+                        guard index != selectedIndex else { return }
                         selectedTab = tabs[index]
                     }
             )

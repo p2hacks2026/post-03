@@ -57,6 +57,7 @@ struct iPhoneRootView: View {
 
     private func selectTab(_ tab: iPhoneTab) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+            reportPath.removeAll()
             selectedTab = tab
         }
     }
@@ -83,14 +84,22 @@ struct iPhoneRootView: View {
                 .background(iPhoneTheme.background, ignoresSafeAreaEdges: .all)
                 .navigationDestination(for: ReportMetric.self) { metric in
                     ReportDetailView(metric: metric, today: today)
+                    #if os(iOS)
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 20)
+                                .onEnded { gesture in
+                                    guard gesture.startLocation.x <= 32,
+                                          gesture.translation.width >= 60,
+                                          gesture.translation.width > abs(gesture.translation.height) else { return }
+                                    selectTab(.report)
+                                }
+                        )
+                    #endif
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             FloatingTabBar(selectedTab: animatedTabSelection)
-        }
-        .onChange(of: selectedTab) { _, tab in
-            if tab != .report { reportPath.removeAll() }
         }
         .task(id: HistoryRequest(phase: scenePhase, isSettings: selectedTab == .settings, reloadCount: history.reloadCount)) {
             guard scenePhase == .active, selectedTab != .settings else { return }
