@@ -21,11 +21,22 @@ final class FirebaseStartupDelegate: NSObject, NSApplicationDelegate {
     let measurement = MeasurementController()
     let meerkatOverlay = MeerkatOverlayManager()
     private let topStatusCapsule = TopStatusCapsuleManager()
+    #if !DEBUG
+    private var restNotificationCoordinator: MacRestNotificationCoordinator?
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureFirebase()
         meerkatOverlay.onBreakStarted = { [weak measurement] in measurement?.takeBreak() }
         topStatusCapsule.present(measurement: measurement, meerkatOverlay: meerkatOverlay)
+        #if !DEBUG
+        let coordinator = MacRestNotificationCoordinator(
+            measurement: measurement,
+            overlay: meerkatOverlay
+        )
+        restNotificationCoordinator = coordinator
+        coordinator.start()
+        #endif
     }
 }
 #endif

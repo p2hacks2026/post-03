@@ -20,6 +20,7 @@ import AppKit
     init() {
         configureFirebase()
         MeerkatColorStore.shared.start()
+        NotificationPersonalizationSettingsStore.shared.start()
     }
 
     var body: some Scene {

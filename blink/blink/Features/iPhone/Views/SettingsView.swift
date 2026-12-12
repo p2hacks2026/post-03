@@ -5,11 +5,14 @@ struct SettingsView: View {
     @ObservedObject var history: SessionHistory
     @Binding var selectedTab: iPhoneTab
     @State private var isMeerkatPickerPresented = false
+    @State private var isPersonalizationInfoPresented = false
     @State private var guideDevice: SettingsDevice?
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     #if os(iOS)
     @State private var isNotificationExpanded = false
+    @State private var isPersonalizationExpanded = false
     @ObservedObject private var watchSync = MeerkatWatchColorSync.shared
+    @ObservedObject private var personalizationSettings = NotificationPersonalizationSettingsStore.shared
     @AppStorage(NotificationPersonality.storageKey) private var notificationPersonality = NotificationPersonality.balanced
     #endif
 
@@ -30,6 +33,8 @@ struct SettingsView: View {
                         notificationRows
                         Divider().padding(.horizontal, 16)
                         RestDaysRows()
+                        Divider().padding(.horizontal, 16)
+                        notificationPersonalizationRows
                     }
                     .iPhoneCard()
                 }
@@ -72,6 +77,13 @@ struct SettingsView: View {
         .sheet(isPresented: $isMeerkatPickerPresented) {
             MeerkatColorPickerView(selection: $meerkatColor.selection)
         }
+        #if os(iOS)
+        .sheet(isPresented: $isPersonalizationInfoPresented) {
+            NotificationPersonalizationInfoSheet()
+                .presentationDetents([.height(550)])
+                .presentationDragIndicator(.visible)
+        }
+        #endif
         #if os(iOS)
         .fullScreenCover(isPresented: isGuidePresented) {
             if let device = guideDevice {
@@ -167,6 +179,52 @@ struct SettingsView: View {
 
                 NotificationModeOptions(selection: $notificationPersonality)
                     .padding(12)
+            }
+        }
+    }
+
+    private var notificationPersonalizationRows: some View {
+        VStack(spacing: 0) {
+            Button {
+                isPersonalizationExpanded.toggle()
+            } label: {
+                HStack(spacing: 12) {
+                    Text("パーソナライズ")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(iPhoneTheme.textPrimary)
+
+                    Spacer(minLength: 0)
+
+                    Text(personalizationSettings.isEnabled ? "オン" : "オフ")
+                        .font(.subheadline.weight(.semibold))
+                    Image(systemName: isPersonalizationExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(iPhoneTheme.accentPurple)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("パーソナライズ")
+            .accessibilityValue("\(personalizationSettings.isEnabled ? "オン" : "オフ")、\(isPersonalizationExpanded ? "展開中" : "折りたたみ中")")
+
+            if isPersonalizationExpanded {
+                Divider().padding(.horizontal, 16)
+
+                NotificationPersonalizationOptions(selection: $personalizationSettings.isEnabled) {
+                    isPersonalizationInfoPresented = true
+                }
+                .padding(12)
+
+                if let syncError = personalizationSettings.syncError {
+                    Text(syncError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 16)
+                }
             }
         }
     }
@@ -304,7 +362,7 @@ private enum SettingsDevice {
             ]
         case .mac:
             [
-                "MacでBl!nkを開き、iPhoneと同じアカウントでログインします。",
+                "MacでBl!nkを開いてログインします。",
                 "Macで計測したあと、iPhoneのBl!nkで「レポート」を開きます。"
             ]
         }
@@ -454,6 +512,124 @@ private struct NotificationModeOptions: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct NotificationPersonalizationOptions: View {
+    @Binding var selection: Bool
+    let onMoreInfo: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            option(
+                title: "オン",
+                detail: "あなたに合わせて通知のタイミングを最適化するための記録を取ります。いつでもやめることができます。",
+                isSelected: selection,
+                action: { selection = true },
+                onMoreInfo: onMoreInfo
+            )
+            option(
+                title: "オフ",
+                detail: nil,
+                isSelected: !selection,
+                action: { selection = false }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func option(
+        title: String,
+        detail: String?,
+        isSelected: Bool,
+        action: @escaping () -> Void,
+        onMoreInfo: (() -> Void)? = nil
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(iPhoneTheme.textPrimary)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(iPhoneTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.body)
+                    .foregroundStyle(isSelected ? iPhoneTheme.accentPurple : iPhoneTheme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(
+                isSelected ? iPhoneTheme.softPurple : Color.clear,
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+        if let onMoreInfo {
+            Button("詳しく", action: onMoreInfo)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(iPhoneTheme.accentPurple)
+                .padding(.leading, 12)
+                .padding(.bottom, 6)
+        }
+    }
+}
+
+private struct NotificationPersonalizationInfoSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    infoSection(
+                        title: "どんなことを記録するの？",
+                        text: "通知した時の疲労度や作業の状況と、休憩を受け入れたか、スヌーズしたかなどを記録します。スヌーズの理由を選んだ場合は、その理由も参考にします。"
+                    )
+                    infoSection(
+                        title: "記録はどう使われるの？",
+                        text: "将来、こうした情報から休憩を受け入れやすいタイミングを学び、あなたに合う通知を目指します。現在は学習機能と通知タイミングの自動調整はまだ利用できません。オンにすると、その準備として記録をためます。"
+                    )
+                    infoSection(
+                        title: "いつでも停止できます",
+                        text: "設定からオン／オフをいつでも切り替えられます。オフにすると、学習のための新しい記録は行われません。"
+                    )
+                }
+                .padding(20)
+            }
+            .background(iPhoneTheme.background)
+            .navigationTitle("パーソナライズについて")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("閉じる") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func infoSection(title: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(iPhoneTheme.textPrimary)
+            Text(text)
+                .font(.body)
+                .foregroundStyle(iPhoneTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 #endif
