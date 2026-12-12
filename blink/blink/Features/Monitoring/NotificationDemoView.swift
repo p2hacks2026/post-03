@@ -49,7 +49,7 @@ struct NotificationDemoView: View {
     let sessionID: UUID?
     let continuousWorkSeconds: Int
     let secondsSinceLastBreak: Int
-    let lastBreakDuration: TimeInterval?
+    let restNotificationCooldown: RestNotificationCooldown?
     let onTakeBreak: () -> Void
 
     private struct FatigueSample: Equatable {
@@ -83,7 +83,9 @@ struct NotificationDemoView: View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let now = timeline.date
             let snoozing = snoozeUntil.map { $0 > now } ?? false
-            let coolingDown = isCoolingDown(at: now)
+            let coolingDown = restNotificationCooldown?.isActive(at: now, allowsEarlyEnd: mode == .clear) { date in
+                nearestFatigueSample(to: date)?.score
+            } ?? false
             let automaticPrompt = canEvaluateAutomaticNotifications ? self.automaticPrompt : nil
             let prompt = snoozing || coolingDown || isSuppressingTimedOutPrompt
                 ? nil
@@ -235,37 +237,10 @@ struct NotificationDemoView: View {
         }
     }
 
-    private func isCoolingDown(at now: Date) -> Bool {
-        guard let duration = lastBreakDuration, duration >= 20 else { return false }
-        let elapsed = TimeInterval(max(0, secondsSinceLastBreak))
-        if duration < 10 * 60 {
-            return elapsed < 20 * 60
-        }
-        guard elapsed < 60 * 60 else { return false }
-        if elapsed < 20 * 60 { return true }
-        guard mode == .clear, elapsed >= 30 * 60 else { return true }
-        return !didFatigueRiseBy20DuringExceptionWindow(at: now)
-    }
-
-    private func didFatigueRiseBy20DuringExceptionWindow(at now: Date) -> Bool {
-        guard let resumeAt = latestBreakResumeTime(at: now) else { return false }
-        let windowStart = resumeAt.addingTimeInterval(20 * 60)
-        let windowEnd = resumeAt.addingTimeInterval(30 * 60)
-        guard now >= windowEnd,
-              let baseline = nearestFatigueSample(to: windowStart),
-              let endpoint = nearestFatigueSample(to: windowEnd) else { return false }
-        return endpoint.score - baseline.score >= 20
-    }
-
     private func nearestFatigueSample(to target: Date) -> FatigueSample? {
         fatigueSamples
             .filter { abs($0.at.timeIntervalSince(target)) <= 5 }
             .min { abs($0.at.timeIntervalSince(target)) < abs($1.at.timeIntervalSince(target)) }
-    }
-
-    private func latestBreakResumeTime(at now: Date) -> Date? {
-        guard lastBreakDuration != nil else { return nil }
-        return now.addingTimeInterval(-TimeInterval(max(0, secondsSinceLastBreak)))
     }
 
     private func synchronizeMeerkat(with prompt: DemoPrompt?) {
