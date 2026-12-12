@@ -127,6 +127,7 @@ private struct MeYasumeWidgetView: View {
                 WidgetMeerkatView(state: entry.state, color: entry.color)
                     .padding(5)
             }
+            .padding(.trailing, 12)
             .frame(width: 122)
 
             VStack(alignment: .leading, spacing: 7) {
