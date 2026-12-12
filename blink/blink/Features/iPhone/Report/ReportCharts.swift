@@ -1,6 +1,10 @@
 import Charts
 import SwiftUI
 
+func reportChartUpperBound(maximum: Double, minimum: Double) -> Double {
+    max(minimum, maximum * 1.25).rounded(.up)
+}
+
 /// 同じseriesを持つ点だけ線でつなぐ。seriesがnilなら点だけを描く。
 struct ReportLineChart: View {
     struct Point {
@@ -20,12 +24,18 @@ struct ReportLineChart: View {
     let reference: (label: String, value: Double)?
 
     var body: some View {
+        let maximum = max(points.map(\.value).max() ?? 0, reference?.value ?? 0)
+
         Chart {
             if let reference {
                 RuleMark(y: .value(reference.label, reference.value))
                     .foregroundStyle(iPhoneTheme.accentPink.opacity(0.7))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                    .annotation(position: .top, alignment: .trailing) {
+                    .annotation(
+                        position: .top,
+                        alignment: .trailing,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                    ) {
                         Text(reference.label)
                             .font(.caption2)
                             .foregroundStyle(iPhoneTheme.textSecondary)
@@ -81,8 +91,9 @@ struct ReportLineChart: View {
                 }
             }
         }
-        .chartYScale(domain: 0...max(minimumUpperBound, (points.map(\.value).max() ?? 0).rounded(.up)))
+        .chartYScale(domain: 0...reportChartUpperBound(maximum: maximum, minimum: minimumUpperBound))
         .chartYAxis { AxisMarks(position: .leading) }
+        .reportChartInsets()
     }
 }
 
@@ -105,7 +116,8 @@ struct ReportBarChart: View {
     let referenceLabel: String
 
     var body: some View {
-        let upper = max(minimumUpperBound, (points.compactMap(\.value) + [reference ?? 0]).max()?.rounded(.up) ?? 0)
+        let maximum = max(points.compactMap(\.value).max() ?? 0, reference ?? 0)
+        let upper = reportChartUpperBound(maximum: maximum, minimum: minimumUpperBound)
 
         Chart {
             ForEach(points) { point in
@@ -138,5 +150,13 @@ struct ReportBarChart: View {
         }
         .chartYScale(domain: 0...upper)
         .chartYAxis { AxisMarks(position: .leading) }
+        .reportChartInsets()
+    }
+}
+
+extension View {
+    func reportChartInsets() -> some View {
+        padding(.top, 16)
+            .padding(.bottom, 6)
     }
 }

@@ -207,14 +207,6 @@ struct SettingsView: View {
                     isPersonalizationInfoPresented = true
                 }
                 .padding(12)
-
-                if let syncError = personalizationSettings.syncError {
-                    Text(syncError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16)
-                }
             }
         }
     }
@@ -596,6 +588,9 @@ private struct NotificationPersonalizationInfoSheet: View {
             .background(iPhoneTheme.background)
             .navigationTitle("パーソナライズについて")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(iPhoneTheme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("閉じる") { dismiss() }

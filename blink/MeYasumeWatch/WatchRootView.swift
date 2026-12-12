@@ -137,7 +137,7 @@ struct WatchRootView: View {
 
     private func titledScreen<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
-            Text("blink")
+            Text("Bl!nk")
                 .font(.system(.caption2, design: .rounded, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
