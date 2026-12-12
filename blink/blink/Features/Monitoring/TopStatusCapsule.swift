@@ -239,7 +239,7 @@ private struct TopStatusCapsuleView: View {
     private var compactContent: some View {
         HStack(spacing: 7) {
             MeerkatFaceView(color: meerkatColor.selection)
-                .frame(width: 21, height: 16)
+                .frame(width: 30, height: 22.86)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
             // 中央のカメラ／ノッチ部分には情報を置かない。
@@ -283,7 +283,7 @@ private struct TopStatusCapsuleView: View {
         return HStack(spacing: 16) {
             HStack(spacing: 10) {
                 MeerkatFaceView(color: meerkatColor.selection)
-                    .frame(width: 32, height: 24)
+                    .frame(width: 60, height: 45)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("休憩の効果")
@@ -351,7 +351,7 @@ private struct TopStatusCapsuleView: View {
         VStack(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 MeerkatFaceView(color: meerkatColor.selection)
-                    .frame(width: 34, height: 25)
+                    .frame(width: 60, height: 44.12)
                     .padding(2)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
