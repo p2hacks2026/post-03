@@ -504,27 +504,39 @@ struct ReportDetailView: View {
 
     // MARK: - 期間切替セグメント
     private var periodSelector: some View {
-        HStack(spacing: 4) {
-            ForEach(ReportPeriod.allCases) { period in
+        let periods = ReportPeriod.allCases
+        let itemWidth: CGFloat = 40
+        let itemHeight: CGFloat = 30
+        let spacing: CGFloat = 4
+        let selectedIndex = periods.firstIndex(of: selectedPeriod) ?? 0
+        let selectedOffset = CGFloat(selectedIndex) * (itemWidth + spacing)
+
+        return HStack(spacing: spacing) {
+            ForEach(periods) { period in
                 let isSelected = selectedPeriod == period
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedPeriod = period
-                    }
+                    selectedPeriod = period
                 } label: {
                     Text(period.rawValue)
                         .font(.caption.bold())
                         .foregroundStyle(isSelected ? iPhoneTheme.textPrimary : iPhoneTheme.textPrimary.opacity(0.7))
-                        .frame(width: 40, height: 30)
-                        .background(isSelected ? Color.white : Color.clear)
-                        .clipShape(Capsule())
+                        .frame(width: itemWidth, height: itemHeight)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .background(alignment: .leading) {
+            Capsule()
+                .fill(.white)
+                .frame(width: itemWidth, height: itemHeight)
+                .offset(x: selectedOffset)
+                .animation(.spring(response: 0.25, dampingFraction: 0.85), value: selectedPeriod)
+                .allowsHitTesting(false)
+        }
         .padding(4)
-        .background(iPhoneTheme.barLightPurple.opacity(0.65))
-        .clipShape(Capsule())
+        .modifier(LiquidGlassBarBackground(tint: iPhoneTheme.barLightPurple.opacity(0.65)))
     }
 
     // MARK: - グラフ分岐

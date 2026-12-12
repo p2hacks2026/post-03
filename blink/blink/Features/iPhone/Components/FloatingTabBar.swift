@@ -98,13 +98,16 @@ struct FloatingTabBar: View {
     }
 }
 
-private struct LiquidGlassBarBackground: ViewModifier {
+struct LiquidGlassBarBackground: ViewModifier {
+    var tint: Color? = nil
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.regular, in: .capsule)
+                .glassEffect(tint.map { .regular.tint($0) } ?? .regular, in: .capsule)
         } else {
             content
+                .background(tint ?? .clear, in: Capsule())
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(
                     Capsule()
