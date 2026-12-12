@@ -171,7 +171,7 @@ private struct TopStatusCapsuleView: View {
                 sessionID: measurement.currentSessionID,
                 continuousWorkSeconds: measurement.continuousWorkSecondsSinceLongBreak,
                 secondsSinceLastBreak: measurement.secondsSinceMicroBreak,
-                lastBreakDuration: measurement.lastBreakDuration,
+                restNotificationCooldown: measurement.restNotificationCooldown,
                 onTakeBreak: measurement.takeBreak
             )
             .hidden()
@@ -279,7 +279,7 @@ private struct TopStatusCapsuleView: View {
 
     private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            ZStack {
                 Button {
                     isShowingSettings = false
                     registerInteraction()
@@ -289,13 +289,13 @@ private struct TopStatusCapsuleView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.7))
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Label("設定", systemImage: "gearshape.fill")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-
-                Spacer()
             }
+            .offset(y: -25)
 
             SyncAccountSection()
                 .environment(\.colorScheme, .dark)

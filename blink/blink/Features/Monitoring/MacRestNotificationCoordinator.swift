@@ -86,9 +86,13 @@ final class MacRestNotificationCoordinator {
 
     private func evaluate(at now: Date) {
         appendFatigueSample(measurement.fatigueScore, at: now)
+        let mode = Mode(rawValue: UserDefaults.standard.string(forKey: "notificationPersonality") ?? "balanced") ?? .balanced
+        let isCoolingDown = measurement.restNotificationCooldown?.isActive(at: now, allowsEarlyEnd: mode == .clear) { date in
+            nearestFatigueSample(to: date)?.score
+        } ?? false
 
         #if DEBUG
-        if evaluateVideoDemo(at: now) { return }
+        if evaluateVideoDemo(at: now, isCoolingDown: isCoolingDown) { return }
         #endif
 
         guard measurement.canEvaluateAutomaticNotifications else {
@@ -101,7 +105,6 @@ final class MacRestNotificationCoordinator {
             return
         }
 
-        let mode = Mode(rawValue: UserDefaults.standard.string(forKey: "notificationPersonality") ?? "balanced") ?? .balanced
         let automaticPrompt = evaluateAutomaticPrompt(mode: mode)
         if automaticPrompt != previousAutomaticPrompt {
             previousAutomaticPrompt = automaticPrompt
@@ -121,7 +124,6 @@ final class MacRestNotificationCoordinator {
         }
 
         let isSnoozing = snoozeUntil.map { $0 > now } ?? false
-        let isCoolingDown = isInBreakCooldown(at: now, mode: mode)
         let prompt = isSnoozing || isCoolingDown || suppressingTimedOutPrompt
             ? nil
             : (pendingPrompt ?? automaticPrompt)
@@ -152,7 +154,7 @@ final class MacRestNotificationCoordinator {
     #if DEBUG
     /// Fires once, ten seconds after the user starts a new measurement session.
     /// This is compiled out of Archive/Release builds.
-    private func evaluateVideoDemo(at now: Date) -> Bool {
+    private func evaluateVideoDemo(at now: Date, isCoolingDown: Bool) -> Bool {
         guard measurement.hasSession,
               !measurement.isOnBreak else {
             demoPushSessionID = nil
@@ -161,6 +163,7 @@ final class MacRestNotificationCoordinator {
             didSendDemoPrompt = false
             return false
         }
+        guard !isCoolingDown else { return false }
 
         if demoSessionStartedAt == nil {
             // Start the demo timer from the local measurement action. The real
@@ -225,27 +228,6 @@ final class MacRestNotificationCoordinator {
         default:
             return nil
         }
-    }
-
-    private func isInBreakCooldown(at now: Date, mode: Mode) -> Bool {
-        guard let duration = measurement.lastBreakDuration, duration >= 20 else { return false }
-        let elapsed = TimeInterval(max(0, measurement.secondsSinceMicroBreak))
-        if duration < 10 * 60 { return elapsed < 20 * 60 }
-        guard elapsed < 60 * 60 else { return false }
-        if elapsed < 20 * 60 { return true }
-        guard mode == .clear, elapsed >= 30 * 60 else { return true }
-        return !didFatigueRiseBy20DuringExceptionWindow(at: now)
-    }
-
-    private func didFatigueRiseBy20DuringExceptionWindow(at now: Date) -> Bool {
-        guard measurement.lastBreakDuration != nil else { return false }
-        let resumeAt = now.addingTimeInterval(-TimeInterval(max(0, measurement.secondsSinceMicroBreak)))
-        let windowStart = resumeAt.addingTimeInterval(20 * 60)
-        let windowEnd = resumeAt.addingTimeInterval(30 * 60)
-        guard now >= windowEnd,
-              let baseline = nearestFatigueSample(to: windowStart),
-              let endpoint = nearestFatigueSample(to: windowEnd) else { return false }
-        return endpoint.score - baseline.score >= 20
     }
 
     private func appendFatigueSample(_ score: Double?, at now: Date) {

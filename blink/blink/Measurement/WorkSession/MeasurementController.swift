@@ -22,7 +22,7 @@ final class MeasurementController: ObservableObject {
     @Published private(set) var continuousWorkSecondsSinceLongBreak = 0
     @Published private(set) var secondsSinceMicroBreak = 0
     @Published private(set) var secondsSinceLastInput = 0
-    @Published private(set) var lastBreakDuration: TimeInterval?
+    @Published private(set) var restNotificationCooldown: RestNotificationCooldown?
     @Published private(set) var hasDetectedInputSinceStart = false
     @Published private(set) var latestRecord: MeasurementSession?
     @Published private(set) var storageError: String?
@@ -45,7 +45,7 @@ final class MeasurementController: ObservableObject {
     private var workStartedAt: ContinuousClock.Instant?
     private var previousWorkDuration: Duration = .zero
     private var workSegmentStartedAt: Date?
-    private var breakStartedAt: Date?
+    private var activeBreak: (startedAt: Date, startedFromMac: Bool)?
     private var dailyWorkDayKey: String?
     private var dailyWorkCompletedSeconds = 0
     private var continuousWorkCompletedSeconds = 0
@@ -131,7 +131,7 @@ final class MeasurementController: ObservableObject {
     }
 
     private func prepareForNewSession(at now: Date, timeZoneID: String) async {
-        lastBreakDuration = nil
+        restNotificationCooldown = nil
         let timeZone = TimeZone(identifier: timeZoneID) ?? .current
         let todayKey = Self.dayKey(for: now, in: timeZone)
         dailyWorkDayKey = todayKey
@@ -171,7 +171,7 @@ final class MeasurementController: ObservableObject {
         }
 
         workSegmentStartedAt = nil
-        breakStartedAt = nil
+        activeBreak = nil
         refreshTimeDisplays(at: now)
     }
 
@@ -238,10 +238,12 @@ final class MeasurementController: ObservableObject {
         refreshTimeDisplays(at: now)
     }
 
-    private func completeBreak(at now: Date) {
-        guard let start = breakStartedAt else { return }
-        let duration = max(0, now.timeIntervalSince(start))
-        lastBreakDuration = duration
+    private func completeBreak(at now: Date, resumingWork: Bool) {
+        guard let activeBreak else { return }
+        let duration = max(0, now.timeIntervalSince(activeBreak.startedAt))
+        restNotificationCooldown = resumingWork
+            ? RestNotificationCooldown(breakDuration: duration, resumedAt: now, startedFromMac: activeBreak.startedFromMac)
+            : nil
         session?.events.append(.init(occurredAt: now, kind: .breakEnded))
         if duration >= 20 {
             lastQualifyingBreakEndedAt = now
@@ -249,7 +251,7 @@ final class MeasurementController: ObservableObject {
         if duration >= 10 * 60 {
             continuousWorkCompletedSeconds = 0
         }
-        breakStartedAt = nil
+        self.activeBreak = nil
     }
 
     private func updateFatigue(at now: Date) {
@@ -421,7 +423,7 @@ final class MeasurementController: ObservableObject {
                 return .failure("Macで計測を開始できませんでした。カメラの許可を確認してください。")
             }
         case .pause:
-            takeBreak()
+            takeBreak(startedFromMac: false)
         case .resume:
             if isOnBreak {
                 guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
@@ -491,12 +493,16 @@ final class MeasurementController: ObservableObject {
     }
 
     func takeBreak() {
+        takeBreak(startedFromMac: true)
+    }
+
+    private func takeBreak(startedFromMac: Bool) {
         guard let start = workStartedAt, !isChanging else { return }
         let now = Date()
         previousWorkDuration = start.duration(to: .now)
         completeCurrentWorkSegment(at: now)
         workStartedAt = nil
-        breakStartedAt = now
+        activeBreak = (startedAt: now, startedFromMac: startedFromMac)
         session?.events.append(.init(occurredAt: now, kind: .breakStarted))
         updateFatigue(at: now)
         finishCapture(endingSession: false)
@@ -510,7 +516,7 @@ final class MeasurementController: ObservableObject {
             updateFatigue(at: now)
             completeCurrentWorkSegment(at: now)
         } else {
-            completeBreak(at: now)
+            completeBreak(at: now, resumingWork: false)
         }
         workStartedAt = nil
         session?.endedAt = now
@@ -589,7 +595,7 @@ final class MeasurementController: ObservableObject {
 
             let now = Date()
             if hasSession {
-                completeBreak(at: now)
+                completeBreak(at: now, resumingWork: true)
             } else {
                 await prepareForNewSession(at: now, timeZoneID: TimeZone.current.identifier)
                 // 停止中の時間も休憩として評価器へ反映してから、新しい作業を始める。
