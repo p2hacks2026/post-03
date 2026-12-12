@@ -12,6 +12,9 @@ PC作業中は、画面に近づいたり、休まず作業を続けたりして
 
 <img width="1920" height="1080" alt="gonzo" src="https://github.com/user-attachments/assets/109fdde0-a944-40a9-af3d-16804daa546e" />
 
+Bl!nkを体験！LPはこちら
+https://blinklp.vercel.app/#web-demo
+
 ## **対象ユーザ**
 
 課題制作や開発・デザインなどで長時間PCに向かう学生・クリエイター・エンジニア。目への負担が気になるけれど、集中しているとつい休憩を忘れてしまう人、作業の途中で強い通知に割り込まれたくない人、自分の作業の区切りでひと息つきたい人を想定しています。
