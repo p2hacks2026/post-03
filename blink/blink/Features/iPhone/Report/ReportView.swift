@@ -20,7 +20,11 @@ struct ReportView: View {
                             Image(systemName: "chevron.left")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(iPhoneTheme.textSecondary)
+                                .frame(minWidth: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("ホームに戻る")
                         Spacer()
                     }
                     Text("レポート")
@@ -78,7 +82,7 @@ struct ReportView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 20)
             .padding(.bottom, 100)
         }
         .background(iPhoneTheme.background)
